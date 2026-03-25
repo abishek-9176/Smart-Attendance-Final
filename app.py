@@ -367,7 +367,8 @@ def verify_face_opencv(image_b64, username):
         return {'face_count': 0, 'confidence': 0, 'verified': False}
 
 def today_range():
-    t = datetime.date.today()
+    # Use UTC to match SQLite's datetime('now')
+    t = datetime.datetime.utcnow().date()
     return f"{t} 00:00:00", f"{t} 23:59:59"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -642,8 +643,10 @@ def mark_attendance():
     status    = 'present' if verdict in ('verified','partial') else 'absent'
 
     if status == 'present':
+        # Use provided student_id if available, fallback to session
+        target_uid = data.get('student_id') or session['user_id']
         db.execute("INSERT INTO attendance (user_id,status,trust_score,method,session_id,notes) VALUES (?,?,?,?,?,?)",
-                   (session['user_id'], status, score, 'qr_scan', sid, json.dumps(result['flags'])))
+                   (target_uid, status, score, 'qr_scan', sid, json.dumps(result['flags'])))
         db.commit()
 
     return jsonify({'success':True,'score':score,'verdict':verdict,'status':status,

@@ -1631,12 +1631,28 @@
       const res = await fetch('/api/mark-attendance', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ qr_data: qrData, frame: frameB64, geo, liveness_token: livenessToken })
+        body: JSON.stringify({ 
+          qr_data: qrData, 
+          frame: frameB64, 
+          geo, 
+          liveness_token: livenessToken,
+          student_id: "{{ current_user.id }}" // PASSING STUDENT ID AS REQUESTED
+        })
       });
       const data = await res.json();
 
       if (data.score !== undefined) {
         displayResult(data);
+        
+        // CUSTOM SUCCESS CALLBACK LOGIC
+        // Notify backend/staff via socket if available
+        if (typeof socket !== 'undefined' && socket.connected) {
+          socket.emit('attendance_verified', { 
+            student_id: "{{ current_user.id }}",
+            status: data.status,
+            trust_score: data.score
+          });
+        }
       } else {
         showVerdict('error', data.error || 'Verification failed');
       }
