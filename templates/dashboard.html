@@ -1,0 +1,1777 @@
+{% extends "base.html" %}
+{% block title %}
+{% if current_user.is_staff() %}Command Center{% else %}Verification Hub{% endif %}
+{% endblock %}
+
+{% block extra_head %}
+<style>
+  /* ── Sidebar ─────────────────────────────────────── */
+  .sidebar {
+    background: rgba(8, 13, 26, 0.9);
+    border-right: 1px solid rgba(99, 102, 241, 0.1);
+    backdrop-filter: blur(20px);
+  }
+
+  .nav-link {
+    transition: all 0.2s ease;
+    border: 1px solid transparent;
+  }
+
+  .nav-link:hover,
+  .nav-link.active {
+    background: rgba(99, 102, 241, 0.1);
+    border-color: rgba(99, 102, 241, 0.2);
+    color: #a5b4fc;
+  }
+
+  .nav-link.active {
+    color: #818cf8;
+  }
+
+  /* ── Stats Cards ─────────────────────────────────── */
+  .stat-card {
+    position: relative;
+    overflow: hidden;
+    transition: all 0.3s ease;
+  }
+
+  .stat-card:hover {
+    transform: translateY(-4px);
+  }
+
+  .stat-card .bg-icon {
+    position: absolute;
+    right: -10px;
+    bottom: -10px;
+    opacity: 0.05;
+    font-size: 7rem;
+  }
+
+  /* ── QR Card ─────────────────────────────────────── */
+  #qr-display {
+    background: white;
+    border-radius: 16px;
+    padding: 12px;
+    display: inline-block;
+  }
+
+  #qr-display img {
+    width: 200px;
+    height: 200px;
+    display: block;
+  }
+
+  /* ── Timer Ring ──────────────────────────────────── */
+  .timer-ring {
+    transform: rotate(-90deg);
+  }
+
+  .timer-ring circle {
+    stroke-dasharray: 188.5;
+    transition: stroke-dashoffset 1s linear;
+  }
+
+  /* ── Table ───────────────────────────────────────── */
+  .feed-table tbody tr {
+    transition: background 0.2s;
+    border-bottom: 1px solid rgba(99, 102, 241, 0.06);
+  }
+
+  .feed-table tbody tr:hover {
+    background: rgba(99, 102, 241, 0.05);
+  }
+
+  /* ── Modal ───────────────────────────────────────── */
+  .modal-backdrop {
+    background: rgba(0, 0, 0, 0.7);
+    backdrop-filter: blur(8px);
+  }
+
+  .modal-card {
+    animation: slideUp 0.3s ease-out;
+  }
+
+  /* ── Webcam ──────────────────────────────────────── */
+  #webcam-preview {
+
+    /* Mirror */
+    border-radius: 16px;
+    width: 100%;
+    max-width: 380px;
+  }
+
+  .webcam-wrapper {
+    position: relative;
+    display: inline-block;
+    border-radius: 16px;
+    overflow: hidden;
+  }
+
+  .webcam-wrapper::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border: 2px solid rgba(99, 102, 241, 0.4);
+    border-radius: 16px;
+    z-index: 2;
+    pointer-events: none;
+  }
+
+  /* Corner brackets */
+  .corner {
+    position: absolute;
+    width: 20px;
+    height: 20px;
+    z-index: 3;
+    pointer-events: none;
+  }
+
+  .corner-tl {
+    top: 8px;
+    left: 8px;
+    border-top: 2px solid #6366f1;
+    border-left: 2px solid #6366f1;
+    border-radius: 4px 0 0 0;
+  }
+
+  .corner-tr {
+    top: 8px;
+    right: 8px;
+    border-top: 2px solid #6366f1;
+    border-right: 2px solid #6366f1;
+    border-radius: 0 4px 0 0;
+  }
+
+  .corner-bl {
+    bottom: 8px;
+    left: 8px;
+    border-bottom: 2px solid #6366f1;
+    border-left: 2px solid #6366f1;
+    border-radius: 0 0 0 4px;
+  }
+
+  .corner-br {
+    bottom: 8px;
+    right: 8px;
+    border-bottom: 2px solid #6366f1;
+    border-right: 2px solid #6366f1;
+    border-radius: 0 0 4px 0;
+  }
+
+  /* ── Trust Score Bar ── */
+  .trust-bar-bg {
+    background: rgba(15, 23, 42, 0.8);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+
+  /* ── Webcam Logic (Works Everywhere) ── */
+  #webcam-preview {
+    border-radius: 16px;
+    width: 100%;
+    max-width: 380px;
+  }
+
+  #webcam-preview.mirror {
+    transform: scaleX(-1);
+  }
+
+  /* ── Responsive Layout Fix (Mobile Only) ── */
+  @media (max-width: 1024px) {
+    .flex.h-screen {
+      flex-direction: column !important;
+      height: auto;
+      overflow-y: visible;
+    }
+
+    .sidebar {
+      width: 100% !important;
+      height: auto !important;
+      border-right: none;
+      border-bottom: 1px solid rgba(99, 102, 241, 0.1);
+      position: relative;
+    }
+
+    main {
+      padding: 10px !important;
+    }
+
+    .webcam-wrapper {
+      width: 100% !important;
+      max-width: 320px !important;
+      height: 240px !important;
+    }
+  }
+
+  /* ── Centering for the Scanner ── */
+  .student-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+  }
+  /* ── Liveness Challenge ──────────────────────────── */
+  .liveness-prompt {
+    animation: pulseGlow 1.5s ease-in-out infinite;
+  }
+  @keyframes pulseGlow {
+    0%, 100% { box-shadow: 0 0 8px rgba(99,102,241,0.3); }
+    50%      { box-shadow: 0 0 20px rgba(99,102,241,0.6); }
+  }
+  @keyframes blinkEye {
+    0%, 40%, 100% { transform: scaleY(1); }
+    45%, 55%      { transform: scaleY(0.1); }
+  }
+  .blink-eye-anim {
+    animation: blinkEye 2s ease-in-out infinite;
+  }
+  .liveness-progress {
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(99,102,241,0.15);
+    overflow: hidden;
+  }
+  .liveness-progress-bar {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #6366f1, #10b981);
+    transition: width 0.3s linear;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<!-- ── Layout ──────────────────────────────────────────────────────────────── -->
+<div class="flex h-screen overflow-hidden">
+
+  <!-- Sidebar -->
+  <aside class="sidebar w-64 shrink-0 flex flex-col h-full overflow-y-auto">
+    <!-- Brand -->
+    <div class="p-6 border-b border-indigo-500/10">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl glass glow-indigo flex items-center justify-center">
+          <svg viewBox="0 0 24 24" fill="none" class="w-5 h-5 text-indigo-400" stroke="currentColor" stroke-width="1.5">
+            <path d="M12 2L20.196 7V17L12 22L3.804 17V7L12 2Z" />
+            <circle cx="12" cy="12" r="2" fill="currentColor" />
+          </svg>
+        </div>
+        <div>
+          <p class="font-display font-bold text-white text-sm">AttendHub</p>
+          <p class="text-xs text-slate-500">
+            {% if current_user.is_staff() %}Command Center{% else %}Verification Hub{% endif %}
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Connection status -->
+    <div class="px-4 py-3 border-b border-indigo-500/10">
+      <div class="flex items-center gap-2 text-xs">
+        <div id="connection-dot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse-slow"></div>
+        <span class="text-slate-500" id="connection-text">Live Connection</span>
+        <div id="offline-badge"
+          class="hidden ml-auto px-2 py-0.5 rounded text-xs bg-amber-500/15 text-amber-400 border border-amber-500/25">
+          Offline
+        </div>
+      </div>
+    </div>
+
+    <!-- Nav -->
+    <nav class="flex-1 p-4 space-y-1">
+      {% if current_user.is_staff() %}
+      <a href="#" class="nav-link active flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-slate-300">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+          <rect x="3" y="3" width="7" height="7" />
+          <rect x="14" y="3" width="7" height="7" />
+          <rect x="14" y="14" width="7" height="7" />
+          <rect x="3" y="14" width="7" height="7" />
+        </svg>
+        Dashboard
+      </a>
+      <a href="#live-feed" class="nav-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-slate-400">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+        </svg>
+        Live Feed
+      </a>
+      <a href="#qr-section" class="nav-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-slate-400">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+          <rect x="3" y="3" width="5" height="5" />
+          <rect x="16" y="3" width="5" height="5" />
+          <rect x="3" y="16" width="5" height="5" />
+          <path d="M21 16h-3v3M16 16v5M16 21h5M11 3v5M11 11v5M3 11h5M11 8h3v3" />
+        </svg>
+        QR Generator
+      </a>
+      <button onclick="openOverrideModal()"
+        class="nav-link w-full text-left flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-slate-400">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+        </svg>
+        Force Entry
+      </button>
+      <a href="#analytics" class="nav-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-slate-400">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+          <line x1="18" y1="20" x2="18" y2="10" />
+          <line x1="12" y1="20" x2="12" y2="4" />
+          <line x1="6" y1="20" x2="6" y2="14" />
+        </svg>
+        Analytics
+      </a>
+      {% else %}
+      <a href="#" class="nav-link active flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-slate-300">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+          <circle cx="12" cy="12" r="10" />
+          <path d="M12 8v4l3 3" />
+        </svg>
+        Scan Attendance
+      </a>
+      <a href="#" class="nav-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-slate-400">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+          <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+          <polyline points="14 2 14 8 20 8" />
+        </svg>
+        My Records
+      </a>
+      {% endif %}
+    </nav>
+
+    <!-- User info -->
+    <div class="p-4 border-t border-indigo-500/10">
+      <div class="flex items-center gap-3 mb-3">
+        <div
+          class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white text-xs font-bold font-display">
+          {{ (current_user.full_name or current_user.username)[0].upper() }}
+        </div>
+        <div class="flex-1 min-w-0">
+          <p class="text-sm font-semibold text-white truncate">{{ current_user.full_name or current_user.username }}</p>
+          <p class="text-xs text-slate-500 capitalize">{{ current_user.role }}</p>
+        </div>
+      </div>
+      <a href="/logout"
+        class="flex items-center gap-2 text-xs text-slate-500 hover:text-rose-400 transition-colors px-2 py-1.5 rounded-lg hover:bg-rose-500/10">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+          <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" />
+        </svg>
+        Sign Out
+      </a>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="flex-1 overflow-y-auto">
+
+    <!-- Offline sync banner -->
+    <div id="sync-banner" class="hidden mx-6 mt-4 p-3 rounded-xl flex items-center gap-3 text-sm"
+      style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.25)">
+      <svg class="w-4 h-4 text-amber-400 shrink-0 animate-spin" fill="none" viewBox="0 0 24 24">
+        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+      </svg>
+      <span class="text-amber-300"><span id="offline-count">0</span> offline scans pending sync</span>
+      <button onclick="syncOfflineScans()"
+        class="ml-auto px-3 py-1 rounded-lg bg-amber-500/20 text-amber-300 text-xs font-semibold hover:bg-amber-500/30 transition-colors">
+        Sync Now
+      </button>
+    </div>
+
+    <!-- ════════════════════════════════════════════════════ -->
+    <!-- STAFF PORTAL                                         -->
+    <!-- ════════════════════════════════════════════════════ -->
+    {% if current_user.is_staff() %}
+
+    <div class="p-6 space-y-6">
+
+      <!-- Header -->
+      <div class="flex items-center justify-between">
+        <div>
+          <h1 class="font-display text-2xl font-bold text-white">Command Center</h1>
+          <p class="text-slate-500 text-sm mt-0.5">
+            <span id="live-time"></span> &nbsp;·&nbsp;
+            <span class="text-indigo-400 font-medium" id="total-present">{{ present_today }}</span> students checked in
+            today
+          </p>
+        </div>
+        <div class="flex items-center gap-4">
+          <a href="/api/download-report" class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold text-emerald-400 hover:text-emerald-300 transition-colors" style="background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.2)">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+              <path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+            </svg>
+            Export Excel
+          </a>
+          <div class="flex items-center gap-2">
+            <div class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></div>
+            <span class="text-xs text-slate-500">Live</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Stats Cards ──────────────────────────────────── -->
+      <div class="grid grid-cols-3 gap-5">
+
+        <!-- Total Students -->
+        <div class="stat-card glass rounded-2xl p-5 noise corner-accent">
+          <div class="flex items-start justify-between mb-4">
+            <div class="w-10 h-10 rounded-xl flex items-center justify-center" style="background:rgba(99,102,241,0.15)">
+              <svg class="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                stroke-width="2">
+                <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
+                <circle cx="9" cy="7" r="4" />
+                <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
+              </svg>
+            </div>
+            <span class="text-xs text-slate-500 font-medium">Total</span>
+          </div>
+          <p class="font-display text-3xl font-bold text-white" id="stat-total">{{ total_students }}</p>
+          <p class="text-sm text-slate-500 mt-1">Enrolled Students</p>
+          <div class="mt-3 h-1 rounded-full bg-slate-800">
+            <div class="h-full rounded-full bg-indigo-500" style="width:100%"></div>
+          </div>
+        </div>
+
+        <!-- Present Today -->
+        <div class="stat-card glass rounded-2xl p-5 noise">
+          <div class="flex items-start justify-between mb-4">
+            <div class="w-10 h-10 rounded-xl flex items-center justify-center" style="background:rgba(16,185,129,0.15)">
+              <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                stroke-width="2">
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+            </div>
+            <span class="text-xs text-emerald-400 font-medium">↑ Today</span>
+          </div>
+          <p class="font-display text-3xl font-bold text-emerald-400" id="stat-present">{{ present_today }}</p>
+          <p class="text-sm text-slate-500 mt-1">Present Today</p>
+          <div class="mt-3 h-1 rounded-full bg-slate-800">
+            <div class="h-full rounded-full bg-emerald-500 trust-bar"
+              style="width: {{ (present_today / total_students * 100) | int if total_students > 0 else 0 }}%"></div>
+          </div>
+        </div>
+
+        <!-- Late Arrivals -->
+        <div class="stat-card glass rounded-2xl p-5 noise">
+          <div class="flex items-start justify-between mb-4">
+            <div class="w-10 h-10 rounded-xl flex items-center justify-center" style="background:rgba(245,158,11,0.15)">
+              <svg class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                stroke-width="2">
+                <circle cx="12" cy="12" r="10" />
+                <polyline points="12 6 12 12 16 14" />
+              </svg>
+            </div>
+            <span class="text-xs text-amber-400 font-medium">Late</span>
+          </div>
+          <p class="font-display text-3xl font-bold text-amber-400">{{ late_today }}</p>
+          <p class="text-sm text-slate-500 mt-1">Late Arrivals</p>
+          <div class="mt-3 h-1 rounded-full bg-slate-800">
+            <div class="h-full rounded-full bg-amber-500 trust-bar"
+              style="width: {{ (late_today / total_students * 100) | int if total_students > 0 else 0 }}%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── QR + Live Feed Row ──────────────────────────── -->
+      <div class="grid grid-cols-5 gap-5" id="qr-section">
+
+        <!-- QR Generator (2 cols) -->
+        <div class="col-span-2 glass rounded-2xl p-6 noise">
+          <div class="flex items-center justify-between mb-5">
+            <div>
+              <h2 class="font-display font-bold text-white">Session Controller</h2>
+              <p class="text-xs text-slate-500 mt-0.5">Generate expiring QR codes</p>
+            </div>
+            <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background:rgba(99,102,241,0.15)">
+              <svg class="w-4 h-4 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                stroke-width="2">
+                <rect x="3" y="3" width="5" height="5" />
+                <rect x="16" y="3" width="5" height="5" />
+                <rect x="3" y="16" width="5" height="5" />
+              </svg>
+            </div>
+          </div>
+
+          <!-- Room selector -->
+          <div class="mb-4">
+            <label class="text-xs text-slate-500 uppercase tracking-widest font-semibold block mb-2">Classroom</label>
+            <select id="room-select" class="w-full text-sm py-2.5 px-3 rounded-xl text-slate-300"
+              style="background:rgba(15,23,42,0.8);border:1px solid rgba(99,102,241,0.2)">
+              <option>ROOM-101</option>
+              <option>ROOM-102</option>
+              <option>ROOM-201</option>
+              <option>LAB-A</option>
+              <option>LAB-B</option>
+              <option>HALL-1</option>
+            </select>
+          </div>
+
+          <!-- QR Display -->
+          <div class="flex flex-col items-center">
+            <div id="qr-placeholder" class="w-52 h-52 rounded-2xl flex items-center justify-center text-slate-600"
+              style="background:rgba(15,23,42,0.8);border:2px dashed rgba(99,102,241,0.2)">
+              <div class="text-center">
+                <svg class="w-10 h-10 mx-auto mb-2 opacity-30" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                  stroke-width="1">
+                  <rect x="3" y="3" width="5" height="5" />
+                  <rect x="16" y="3" width="5" height="5" />
+                  <rect x="3" y="16" width="5" height="5" />
+                </svg>
+                <p class="text-xs">Click Generate</p>
+              </div>
+            </div>
+            <div id="qr-display" class="hidden">
+              <img id="qr-img" src="" alt="QR Code" />
+            </div>
+
+            <!-- Timer ring -->
+            <div id="timer-section" class="hidden mt-4 flex items-center gap-3">
+              <div class="relative w-14 h-14">
+                <svg class="timer-ring w-14 h-14" viewBox="0 0 60 60">
+                  <circle cx="30" cy="30" r="27" fill="none" stroke="rgba(99,102,241,0.15)" stroke-width="4" />
+                  <circle id="timer-circle" cx="30" cy="30" r="27" fill="none" stroke="#6366f1" stroke-width="4"
+                    stroke-linecap="round" />
+                </svg>
+                <div class="absolute inset-0 flex items-center justify-center">
+                  <span id="timer-text" class="font-display text-sm font-bold text-indigo-400">60</span>
+                </div>
+              </div>
+              <div>
+                <p class="text-sm text-white font-semibold">QR Active</p>
+                <p class="text-xs text-slate-500" id="session-room">Room —</p>
+              </div>
+              <div class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse ml-1"></div>
+            </div>
+          </div>
+
+          <!-- Generate button -->
+          <button onclick="generateQR()" id="gen-btn"
+            class="mt-5 w-full py-3 rounded-xl font-display font-semibold text-sm text-white
+                   bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500
+                   hover:scale-[1.02] transition-all flex items-center justify-center gap-2 shadow-lg shadow-indigo-500/20">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            Generate New QR
+          </button>
+        </div>
+
+        <!-- Live Feed (3 cols) -->
+        <div class="col-span-3 glass rounded-2xl p-6 noise" id="live-feed">
+          <div class="flex items-center justify-between mb-5">
+            <div>
+              <h2 class="font-display font-bold text-white">Live Attendance Feed</h2>
+              <p class="text-xs text-slate-500 mt-0.5">Auto-refreshes every 5 seconds</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <div class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></div>
+              <span class="text-xs text-emerald-400">Live</span>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="feed-table w-full text-sm">
+              <thead>
+                <tr class="text-xs text-slate-500 uppercase tracking-widest">
+                  <th class="text-left py-2 pr-4">Student</th>
+                  <th class="text-left py-2 pr-4">Status</th>
+                  <th class="text-left py-2 pr-4">Trust</th>
+                  <th class="text-left py-2 pr-4">Method</th>
+                  <th class="text-left py-2">Time</th>
+                </tr>
+              </thead>
+              <tbody id="feed-tbody">
+                <!-- Populated by JS -->
+                <tr>
+                  <td colspan="5" class="py-8 text-center text-slate-600 text-xs">Loading feed...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Analytics Row ──────────────────────────────── -->
+      <div id="analytics" class="glass rounded-2xl p-6 noise">
+        <div class="flex items-center justify-between mb-5">
+          <div>
+            <h2 class="font-display font-bold text-white">Weekly Attendance Trends</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Last 7 days overview</p>
+          </div>
+          <div class="flex gap-3 text-xs text-slate-500">
+            <div class="flex items-center gap-1.5">
+              <div class="w-2.5 h-2.5 rounded-full bg-indigo-500"></div>Present
+            </div>
+            <div class="flex items-center gap-1.5">
+              <div class="w-2.5 h-2.5 rounded-full bg-emerald-500"></div>Target
+            </div>
+          </div>
+        </div>
+        <div style="height: 220px; position: relative;">
+          <canvas id="weekly-chart"></canvas>
+        </div>
+      </div>
+
+    </div><!-- /staff content -->
+
+    <!-- ════════════════════════════════════════════════════ -->
+    <!-- STUDENT PORTAL                                       -->
+    <!-- ════════════════════════════════════════════════════ -->
+    {% else %}
+
+    <div class="p-6 space-y-6 max-w-2xl mx-auto">
+
+      <!-- Header -->
+      <div>
+        <h1 class="font-display text-2xl font-bold text-white">Verification Hub</h1>
+        <p class="text-slate-500 text-sm mt-0.5">Register your face, then scan QR to mark attendance</p>
+      </div>
+
+      <!-- ── Face Registration Card ──────────────────────── -->
+      <div class="glass rounded-2xl p-6 noise">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h2 class="font-display font-bold text-white flex items-center gap-2">
+              <svg class="w-5 h-5 text-violet-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/>
+                <circle cx="12" cy="7" r="4"/>
+              </svg>
+              Face Registration
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5">Your face photo is used to verify identity during attendance</p>
+          </div>
+          <div id="face-status-badge">
+            {% if current_user.has_face_photo %}
+            <span class="px-2.5 py-1 rounded-lg text-xs font-semibold badge-present">✓ Registered</span>
+            {% else %}
+            <span class="px-2.5 py-1 rounded-lg text-xs font-semibold badge-absent">✕ Not Registered</span>
+            {% endif %}
+          </div>
+        </div>
+
+        <!-- Face preview area -->
+        <div class="flex flex-col items-center gap-4">
+          <!-- Current photo or capture preview -->
+          <div id="face-reg-area" class="relative">
+            {% if current_user.has_face_photo %}
+            <div id="face-current-photo" class="flex flex-col items-center gap-3">
+              <div class="w-32 h-32 rounded-2xl overflow-hidden border-2 border-emerald-500/30">
+                <img id="face-photo-preview" src="/static/student_faces/{{ current_user.username }}.jpg?t={{ range(9999) | random }}"
+                     alt="Your face" class="w-full h-full object-cover"/>
+              </div>
+              <p class="text-xs text-emerald-400 font-medium">Face verified & active</p>
+            </div>
+            {% else %}
+            <div id="face-no-photo" class="flex flex-col items-center gap-2 py-4">
+              <div class="w-20 h-20 rounded-2xl flex items-center justify-center"
+                   style="background:rgba(244,63,94,0.1);border:2px dashed rgba(244,63,94,0.3)">
+                <svg class="w-8 h-8 text-rose-400 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5">
+                  <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/>
+                  <circle cx="12" cy="7" r="4"/>
+                  <line x1="4" y1="4" x2="20" y2="20" stroke-width="2"/>
+                </svg>
+              </div>
+              <p class="text-xs text-rose-400 font-medium">No face photo on file</p>
+              <p class="text-xs text-slate-500">You must register your face before scanning attendance</p>
+            </div>
+            {% endif %}
+          </div>
+
+          <!-- Capture preview (hidden until camera active) -->
+          <div id="face-capture-area" class="hidden flex flex-col items-center gap-3">
+            <div class="webcam-wrapper" style="width:300px;height:225px;background:#0a0f1e">
+              <video id="face-reg-video" autoplay playsinline muted
+                     style="width:300px;height:225px;object-fit:cover;transform:scaleX(-1)"></video>
+              <div class="corner corner-tl"></div>
+              <div class="corner corner-tr"></div>
+              <div class="corner corner-bl"></div>
+              <div class="corner corner-br"></div>
+              <div id="face-capture-overlay"
+                   class="absolute inset-0 flex items-end justify-center pb-3 z-5 pointer-events-none">
+                <div class="px-3 py-1.5 rounded-full text-xs font-semibold text-violet-300"
+                     style="background:rgba(139,92,246,0.2);border:1px solid rgba(139,92,246,0.3)">
+                  👤 Position your face clearly
+                </div>
+              </div>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="captureFacePhoto()" id="capture-face-btn"
+                      class="px-5 py-2.5 rounded-xl text-sm font-semibold text-white
+                             bg-gradient-to-r from-emerald-600 to-teal-600 hover:scale-[1.02] transition-all
+                             flex items-center gap-2 shadow-lg shadow-emerald-500/20">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                  <circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/>
+                </svg>
+                Capture
+              </button>
+              <button onclick="cancelFaceCapture()"
+                      class="px-5 py-2.5 rounded-xl text-sm font-semibold text-slate-400 glass hover:text-slate-200 transition-all">
+                Cancel
+              </button>
+            </div>
+          </div>
+
+          <!-- Action buttons -->
+          <div id="face-reg-actions">
+            <button onclick="startFaceRegistration()" id="register-face-btn"
+                    class="px-5 py-2.5 rounded-xl text-sm font-semibold text-white
+                           bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500
+                           hover:scale-[1.02] transition-all flex items-center gap-2 shadow-lg shadow-violet-500/20">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                <path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
+              </svg>
+              {% if current_user.has_face_photo %}Update Face Photo{% else %}Register Face{% endif %}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── QR Scanner Card ─────────────────────────────── -->
+      <div class="glass rounded-2xl p-6 noise">
+        <div class="flex items-center justify-between mb-5">
+          <div>
+            <h2 class="font-display font-bold text-white">Face + QR Scanner</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Position your face clearly in frame, then scan QR</p>
+          </div>
+          <div id="scan-status-dot" class="flex items-center gap-2">
+            <div class="w-2 h-2 rounded-full bg-slate-600"></div>
+            <span class="text-xs text-slate-500" id="scan-status-text">Camera off</span>
+          </div>
+        </div>
+
+        {% if not current_user.has_face_photo %}
+        <!-- Warning: No face photo -->
+        <div class="mb-4 p-3 rounded-xl flex items-center gap-3"
+             style="background:rgba(244,63,94,0.1);border:1px solid rgba(244,63,94,0.25)">
+          <svg class="w-4 h-4 text-rose-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+            <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12" y2="16"/>
+          </svg>
+          <p class="text-xs text-rose-300">You must register your face photo above before you can scan attendance.</p>
+        </div>
+        {% endif %}
+
+        <!-- Camera preview -->
+        <div class="flex justify-center mb-5">
+          <div class="webcam-wrapper" style="width:380px;height:285px;background:#0a0f1e">
+            <video id="webcam-preview" autoplay playsinline muted
+              style="height:285px;object-fit:cover;display:none"></video>
+            <canvas id="qr-canvas" class="hidden"></canvas>
+            <div id="scan-line" class="hidden scan-line" style="z-index:4"></div>
+            <div class="corner corner-tl"></div>
+            <div class="corner corner-tr"></div>
+            <div class="corner corner-bl"></div>
+            <div class="corner corner-br"></div>
+            <div id="cam-placeholder" class="absolute inset-0 flex flex-col items-center justify-center text-slate-600">
+              <svg class="w-12 h-12 mb-2 opacity-30" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1">
+                <path d="M23 7l-7 5 7 5V7z" /><rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
+              </svg>
+              <p class="text-xs">Camera Preview</p>
+            </div>
+            <div id="scanning-overlay"
+              class="hidden absolute inset-0 flex items-end justify-center pb-3 z-5 pointer-events-none">
+              <div class="px-3 py-1.5 rounded-full text-xs font-semibold text-indigo-300"
+                style="background:rgba(99,102,241,0.2);border:1px solid rgba(99,102,241,0.3)">
+                🔍 Scanning...
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Camera controls -->
+        <div class="flex gap-3">
+          <button onclick="startCamera()" id="start-cam-btn"
+                  class="flex-1 py-3 rounded-xl text-sm font-semibold text-white
+                         bg-gradient-to-r from-indigo-600 to-violet-600 hover:scale-[1.02] transition-all
+                         flex items-center justify-center gap-2 shadow-lg shadow-indigo-500/20
+                         {% if not current_user.has_face_photo %}opacity-50 cursor-not-allowed{% endif %}"
+                  {% if not current_user.has_face_photo %}disabled{% endif %}>
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+              <path d="M23 7l-7 5 7 5V7z" /><rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
+            </svg>
+            Start Camera
+          </button>
+          <button onclick="stopCamera()" id="stop-cam-btn"
+            class="hidden flex-1 py-3 rounded-xl text-sm font-semibold text-slate-400 glass hover:text-slate-200 transition-all">
+            Stop
+          </button>
+        </div>
+      </div>
+
+      <!-- Trust Score Result Card -->
+      <div id="result-card" class="hidden glass rounded-2xl p-6 noise">
+        <h2 class="font-display font-bold text-white mb-5">Verification Result</h2>
+
+        <!-- Score display -->
+        <div class="flex items-center gap-4 mb-5">
+          <div id="result-icon" class="w-16 h-16 rounded-2xl flex items-center justify-center text-2xl">
+            ⏳
+          </div>
+          <div class="flex-1">
+            <div class="flex items-center justify-between mb-2">
+              <p class="text-sm font-semibold text-white">Trust Score</p>
+              <p id="score-text" class="font-display text-xl font-bold text-white">0%</p>
+            </div>
+            <div class="trust-bar-bg h-3">
+              <div id="score-bar" class="trust-bar h-full rounded-full"
+                style="width:0%;background:linear-gradient(90deg,#6366f1,#10b981)"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Breakdown -->
+        <div class="space-y-2" id="breakdown-list">
+          <!-- Populated by JS -->
+        </div>
+
+        <!-- Verdict banner -->
+        <div id="verdict-banner" class="hidden mt-4 p-4 rounded-xl text-center">
+          <p id="verdict-title" class="font-display text-lg font-bold"></p>
+          <p id="verdict-sub" class="text-sm mt-1"></p>
+        </div>
+      </div>
+
+      <!-- Offline mode notice -->
+      <div class="glass rounded-2xl p-4 flex items-center gap-3 text-sm">
+        <div id="connection-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0"></div>
+        <div class="flex-1">
+          <p class="text-slate-300 text-xs font-semibold">Offline Mode Ready</p>
+          <p class="text-slate-500 text-xs mt-0.5">Scans saved locally if server unreachable. Auto-syncs when
+            reconnected.</p>
+        </div>
+        <button onclick="syncOfflineScans()"
+          class="px-3 py-1.5 rounded-lg text-xs font-semibold text-indigo-400 hover:text-indigo-300 transition-colors"
+          style="background:rgba(99,102,241,0.1);border:1px solid rgba(99,102,241,0.2)">
+          Sync
+        </button>
+      </div>
+
+    </div><!-- /student content -->
+    {% endif %}
+
+  </main>
+</div>
+
+<!-- ────────────────────────────────────────────────────────────────────────── -->
+<!-- MANUAL OVERRIDE MODAL (Staff only)                                        -->
+<!-- ────────────────────────────────────────────────────────────────────────── -->
+{% if current_user.is_staff() %}
+<div id="override-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+  <div class="modal-backdrop absolute inset-0" onclick="closeOverrideModal()"></div>
+  <div class="modal-card glass rounded-2xl p-6 w-full max-w-md relative z-10 noise">
+    <!-- Top gradient line -->
+    <div
+      class="absolute top-0 left-0 right-0 h-px rounded-t-2xl bg-gradient-to-r from-transparent via-rose-500/50 to-transparent">
+    </div>
+
+    <div class="flex items-center justify-between mb-5">
+      <div>
+        <h2 class="font-display font-bold text-white flex items-center gap-2">
+          <svg class="w-5 h-5 text-rose-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          </svg>
+          Force Entry Override
+        </h2>
+        <p class="text-xs text-slate-500 mt-0.5">Manually mark a student's attendance</p>
+      </div>
+      <button onclick="closeOverrideModal()"
+        class="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-white hover:bg-slate-700 transition-all">
+        ✕
+      </button>
+    </div>
+
+    <!-- Student selector -->
+    <div class="mb-4">
+      <label class="text-xs text-slate-500 uppercase tracking-widest font-semibold block mb-2">Select Student</label>
+      <select id="override-student" class="w-full text-sm py-2.5 px-3 rounded-xl text-slate-300"
+        style="background:rgba(15,23,42,0.8);border:1px solid rgba(99,102,241,0.2)">
+        {% for s in students_list %}
+        <option value="{{ s.id }}">{{ s.full_name or s.username }} (@{{ s.username }})</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <!-- Status -->
+    <div class="mb-4">
+      <label class="text-xs text-slate-500 uppercase tracking-widest font-semibold block mb-2">Mark As</label>
+      <div class="flex gap-2">
+        <button onclick="selectStatus('present')" id="status-present"
+          class="status-btn flex-1 py-2.5 rounded-xl text-sm font-semibold transition-all"
+          style="background:rgba(16,185,129,0.15);color:#34d399;border:1px solid rgba(16,185,129,0.3)">
+          ✓ Present
+        </button>
+        <button onclick="selectStatus('late')" id="status-late"
+          class="status-btn flex-1 py-2.5 rounded-xl text-sm font-semibold transition-all text-slate-400"
+          style="background:rgba(15,23,42,0.8);border:1px solid rgba(99,102,241,0.2)">
+          ⏰ Late
+        </button>
+        <button onclick="selectStatus('absent')" id="status-absent"
+          class="status-btn flex-1 py-2.5 rounded-xl text-sm font-semibold transition-all text-slate-400"
+          style="background:rgba(15,23,42,0.8);border:1px solid rgba(99,102,241,0.2)">
+          ✕ Absent
+        </button>
+      </div>
+      <input type="hidden" id="override-status" value="present" />
+    </div>
+
+    <!-- Reason -->
+    <div class="mb-5">
+      <label class="text-xs text-slate-500 uppercase tracking-widest font-semibold block mb-2">Reason / Notes</label>
+      <textarea id="override-reason" rows="3" placeholder="e.g. Network issue prevented QR scan..."
+        class="w-full text-sm py-2.5 px-3 rounded-xl text-slate-300 resize-none"
+        style="background:rgba(15,23,42,0.8);border:1px solid rgba(99,102,241,0.2);outline:none"></textarea>
+    </div>
+
+    <!-- Submit -->
+    <div class="flex gap-3">
+      <button onclick="closeOverrideModal()"
+        class="flex-1 py-2.5 rounded-xl text-sm text-slate-400 glass hover:text-white transition-all">
+        Cancel
+      </button>
+      <button onclick="submitOverride()" class="flex-1 py-2.5 rounded-xl text-sm font-semibold text-white transition-all hover:scale-[1.02]
+               bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500
+               shadow-lg shadow-rose-500/20">
+        Confirm Override
+      </button>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  // ── Live Clock ────────────────────────────────────────────────────────────────
+  function updateClock() {
+    const el = document.getElementById('live-time');
+    if (el) el.textContent = new Date().toLocaleTimeString('en-US', { hour12: true });
+  }
+  setInterval(updateClock, 1000);
+  updateClock();
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // STAFF: Chart.js Weekly Trends
+  // ─────────────────────────────────────────────────────────────────────────────
+  {% if current_user.is_staff() %}
+  const weeklyData = {{ weekly_data | safe }};
+  const totalStudents = {{ total_students }};
+
+  // ── Variables needed by QR + Feed (declared early so they always exist) ──
+  let timerInterval = null;
+  let currentSessionId = null;
+
+  // ── Chart (wrapped in try/catch so errors here don't break QR/Feed) ──
+  try {
+    const ctx = document.getElementById('weekly-chart').getContext('2d');
+    new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: weeklyData.map(d => d.day),
+        datasets: [
+          {
+            label: 'Present',
+            data: weeklyData.map(d => d.count),
+            borderColor: '#6366f1',
+            backgroundColor: 'rgba(99,102,241,0.08)',
+            fill: true,
+            tension: 0.45,
+            pointBackgroundColor: '#6366f1',
+            pointBorderColor: '#1e1b4b',
+            pointBorderWidth: 2,
+            pointRadius: 5,
+            pointHoverRadius: 7,
+          },
+          {
+            label: 'Target',
+            data: weeklyData.map(() => totalStudents),
+            borderColor: '#10b981',
+            borderDash: [5, 5],
+            backgroundColor: 'transparent',
+            pointRadius: 0,
+            tension: 0,
+          }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: 'rgba(15,23,42,0.95)',
+            borderColor: 'rgba(99,102,241,0.3)',
+            borderWidth: 1,
+            titleColor: '#94a3b8',
+            bodyColor: '#e2e8f0',
+            padding: 12,
+            cornerRadius: 12,
+          }
+        },
+        scales: {
+          x: { grid: { color: 'rgba(99,102,241,0.06)' }, ticks: { color: '#475569', font: { family: 'DM Sans', size: 12 } } },
+          y: { grid: { color: 'rgba(99,102,241,0.06)' }, ticks: { color: '#475569', font: { family: 'DM Sans', size: 12 } }, beginAtZero: true }
+        }
+      }
+    });
+  } catch(chartErr) { console.warn('Chart init error:', chartErr); }
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // STAFF: QR Generation + Timer
+  // ─────────────────────────────────────────────────────────────────────────────
+
+  async function generateQR() {
+    const room = document.getElementById('room-select').value;
+    const btn = document.getElementById('gen-btn');
+    btn.innerHTML = '<svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg> Generating...';
+    btn.disabled = true;
+
+    try {
+      // Get staff's current location to embed in QR (class location)
+      let classGeo = {};
+      try {
+        const pos = await new Promise((res, rej) =>
+          navigator.geolocation.getCurrentPosition(res, rej, { timeout: 5000 })
+        );
+        classGeo = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      } catch (e) {
+        console.warn('Geolocation not available — geofencing will be skipped');
+      }
+
+      const res = await fetch('/api/generate-qr', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ room_id: room, class_lat: classGeo.lat, class_lng: classGeo.lng })
+      });
+      const data = await res.json();
+
+      if (data.success) {
+        // Show QR image
+        document.getElementById('qr-placeholder').classList.add('hidden');
+        document.getElementById('qr-display').classList.remove('hidden');
+
+        const img = document.getElementById('qr-img');
+        // Handle both base64 and URL formats
+        if (data.qr_image.startsWith('data:') || data.qr_image.startsWith('https:')) {
+          img.src = data.qr_image;
+        }
+
+        // Start countdown timer
+        document.getElementById('timer-section').classList.remove('hidden');
+        document.getElementById('session-room').textContent = room;
+        currentSessionId = data.session_id;
+
+        if (timerInterval) clearInterval(timerInterval);
+        let timeLeft = 60;
+        const circumference = 2 * Math.PI * 27; // 188.5
+
+        function updateTimer() {
+          timeLeft--;
+          document.getElementById('timer-text').textContent = timeLeft;
+          const offset = circumference * (1 - timeLeft / 60);
+          document.getElementById('timer-circle').style.strokeDashoffset = offset;
+
+          if (timeLeft <= 0) {
+            clearInterval(timerInterval);
+            document.getElementById('timer-text').textContent = '✕';
+            document.getElementById('timer-circle').style.stroke = '#f43f5e';
+            showToast('QR Code expired — generate a new one', 'warning');
+          } else if (timeLeft <= 10) {
+            document.getElementById('timer-circle').style.stroke = '#f59e0b';
+          }
+        }
+        document.getElementById('timer-circle').style.strokeDashoffset = 0;
+        timerInterval = setInterval(updateTimer, 1000);
+
+        showToast('QR Code generated — 60 seconds active', 'success');
+      }
+    } catch (err) {
+      showToast('Failed to generate QR', 'error');
+    }
+
+    btn.innerHTML = '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg> Generate New QR';
+    btn.disabled = false;
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // STAFF: Live Feed (polls every 5 seconds)
+  // ─────────────────────────────────────────────────────────────────────────────
+  const initialFeed = {{ recent_feed | safe }};
+  renderFeed(initialFeed);
+
+  function renderFeed(feed) {
+    const tbody = document.getElementById('feed-tbody');
+    if (!feed.length) {
+      tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-600 text-xs">No attendance records yet</td></tr>';
+      return;
+    }
+    tbody.innerHTML = feed.map(r => `
+    <tr>
+      <td class="py-2.5 pr-4">
+        <div class="flex items-center gap-2">
+          <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white text-xs font-bold">
+            ${r.name[0].toUpperCase()}
+          </div>
+          <div>
+            <p class="text-sm text-white font-medium">${r.name}
+              <span class="ml-1 text-xs" title="${r.has_face ? 'Face registered' : 'No face photo'}">${r.has_face ? '✅' : '⚠️'}</span>
+            </p>
+            <p class="text-xs text-slate-500">@${r.username}</p>
+          </div>
+        </div>
+      </td>
+      <td class="py-2.5 pr-4">
+        <span class="badge-${r.status} px-2.5 py-1 rounded-lg text-xs font-semibold capitalize">${r.status}</span>
+      </td>
+      <td class="py-2.5 pr-4">
+        <div class="flex items-center gap-2">
+          <div class="w-16 h-1.5 rounded-full bg-slate-800">
+            <div class="h-full rounded-full trust-bar" style="width:${r.trust_score}%;background:${r.trust_score >= 75 ? '#10b981' : r.trust_score >= 50 ? '#f59e0b' : '#f43f5e'}"></div>
+          </div>
+          <span class="text-xs text-slate-400">${r.trust_score}%</span>
+        </div>
+      </td>
+      <td class="py-2.5 pr-4">
+        <span class="text-xs text-slate-500 capitalize">${r.method.replace('_', ' ')}</span>
+      </td>
+      <td class="py-2.5 text-xs text-slate-500">${r.time}</td>
+      <td class="py-2.5 pl-2">
+        <button onclick="deleteAttendance(${r.id}, '${r.name}')" title="Delete record"
+                class="w-7 h-7 rounded-lg flex items-center justify-center text-xs text-rose-400 hover:text-white hover:bg-rose-500/20 transition-all">
+          🗑️
+        </button>
+      </td>
+    </tr>
+  `).join('');
+  }
+
+  async function deleteAttendance(id, name) {
+    if (!confirm(`Delete attendance record for ${name}?`)) return;
+    try {
+      const res = await fetch(`/api/attendance/${id}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (data.success) {
+        showToast(`Deleted record for ${name}`, 'success');
+        pollFeed();
+      } else {
+        showToast(data.error || 'Delete failed', 'error');
+      }
+    } catch (e) {
+      showToast('Network error', 'error');
+    }
+  }
+
+  async function pollFeed() {
+    try {
+      const res = await fetch('/api/live-feed');
+      if (res.ok) {
+        const data = await res.json();
+        renderFeed(data.feed);
+        document.getElementById('total-present').textContent = data.stats.present;
+      }
+    } catch (e) { }
+  }
+  setInterval(pollFeed, 5000);
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // STAFF: Manual Override Modal
+  // ─────────────────────────────────────────────────────────────────────────────
+  function openOverrideModal() {
+    document.getElementById('override-modal').classList.remove('hidden');
+  }
+  function closeOverrideModal() {
+    document.getElementById('override-modal').classList.add('hidden');
+  }
+  function selectStatus(s) {
+    document.getElementById('override-status').value = s;
+    ['present', 'late', 'absent'].forEach(st => {
+      const btn = document.getElementById(`status-${st}`);
+      if (st === s) {
+        const colors = { present: 'rgba(16,185,129,0.2)', late: 'rgba(245,158,11,0.2)', absent: 'rgba(244,63,94,0.2)' };
+        const textColors = { present: '#34d399', late: '#fbbf24', absent: '#fb7185' };
+        const borderColors = { present: 'rgba(16,185,129,0.4)', late: 'rgba(245,158,11,0.4)', absent: 'rgba(244,63,94,0.4)' };
+        btn.style.background = colors[st];
+        btn.style.color = textColors[st];
+        btn.style.border = `1px solid ${borderColors[st]}`;
+      } else {
+        btn.style.background = 'rgba(15,23,42,0.8)';
+        btn.style.color = '#94a3b8';
+        btn.style.border = '1px solid rgba(99,102,241,0.2)';
+      }
+    });
+  }
+
+  async function submitOverride() {
+    const studentId = document.getElementById('override-student').value;
+    const status = document.getElementById('override-status').value;
+    const reason = document.getElementById('override-reason').value.trim();
+
+    if (!reason) { showToast('Please provide a reason', 'warning'); return; }
+
+    const res = await fetch('/api/override', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ student_id: parseInt(studentId), status, reason })
+    });
+    const data = await res.json();
+
+    if (data.success) {
+      showToast(`${data.student} marked as ${data.status}`, 'success');
+      closeOverrideModal();
+      pollFeed();
+    } else {
+      showToast(data.error || 'Override failed', 'error');
+    }
+  }
+  {% endif %}
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // STUDENT: Webcam + jsQR Scanner
+  // ─────────────────────────────────────────────────────────────────────────────
+  {% if not current_user.is_staff() %}
+  let videoStream = null;
+  let scanningInterval = null;
+  let alreadyScanned = false;
+  let pendingQrData = null;
+  let faceRegStream = null; // separate stream for face registration
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // STUDENT: Face Registration (capture + upload)
+  // ─────────────────────────────────────────────────────────────────────────────
+  async function startFaceRegistration() {
+    try {
+      faceRegStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: 640, height: 480 }
+      });
+      const video = document.getElementById('face-reg-video');
+      video.srcObject = faceRegStream;
+      await video.play();
+
+      // Show capture area, hide other elements
+      document.getElementById('face-capture-area').classList.remove('hidden');
+      document.getElementById('face-reg-actions').classList.add('hidden');
+      const regArea = document.getElementById('face-reg-area');
+      if (regArea) regArea.classList.add('hidden');
+    } catch (err) {
+      showToast('Camera access denied. Please allow camera permission.', 'error');
+    }
+  }
+
+  function cancelFaceCapture() {
+    if (faceRegStream) {
+      faceRegStream.getTracks().forEach(t => t.stop());
+      faceRegStream = null;
+    }
+    document.getElementById('face-capture-area').classList.add('hidden');
+    document.getElementById('face-reg-actions').classList.remove('hidden');
+    const regArea = document.getElementById('face-reg-area');
+    if (regArea) regArea.classList.remove('hidden');
+  }
+
+  async function captureFacePhoto() {
+    const video = document.getElementById('face-reg-video');
+    if (!video.videoWidth) {
+      showToast('Camera not ready yet, try again', 'warning');
+      return;
+    }
+
+    // Capture frame
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+    const frameB64 = canvas.toDataURL('image/jpeg', 0.9);
+
+    // Stop camera
+    cancelFaceCapture();
+
+    // Show loading
+    const btn = document.getElementById('register-face-btn');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Uploading...';
+    }
+
+    try {
+      const res = await fetch('/api/upload-face', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ frame: frameB64 })
+      });
+      const data = await res.json();
+
+      if (data.success) {
+        showToast('Face photo registered successfully!', 'success');
+        // Reload to reflect new state (enabled scanner, photo preview)
+        setTimeout(() => window.location.reload(), 1000);
+      } else {
+        showToast(data.error || 'Failed to register face', 'error');
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Register Face';
+        }
+      }
+    } catch (err) {
+      showToast('Network error — please try again', 'error');
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Register Face';
+      }
+    }
+  }
+
+  async function startCamera() {
+    try {
+      // Stage 1: Back camera for QR
+      videoStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: 640, height: 480 } });
+      const video = document.getElementById('webcam-preview');
+      video.srcObject = videoStream;
+      video.style.display = 'block';
+
+      // UI Updates
+      document.getElementById('cam-placeholder').style.display = 'none';
+      document.getElementById('scan-line').classList.remove('hidden');
+      document.getElementById('scanning-overlay').classList.remove('hidden');
+      document.getElementById('scanning-overlay').innerHTML = `
+      <div class="px-3 py-1.5 rounded-full text-xs font-semibold text-indigo-300"
+        style="background:rgba(99,102,241,0.2);border:1px solid rgba(99,102,241,0.3)">
+        🔍 Scanning Class QR Code...
+      </div>`;
+
+      document.getElementById('scan-status-dot').querySelector('div').classList.replace('bg-slate-600', 'bg-emerald-400');
+      document.getElementById('scan-status-text').textContent = 'Scanning QR (Back Camera)...';
+      document.getElementById('start-cam-btn').classList.add('hidden');
+      document.getElementById('stop-cam-btn').classList.remove('hidden');
+
+      // Start QR scanning loop
+      scanningInterval = setInterval(scanFrame, 500);
+    } catch (err) {
+      showToast('Camera access denied. Please allow camera access.', 'error');
+    }
+  }
+
+  function stopCamera() {
+    if (videoStream) { videoStream.getTracks().forEach(t => t.stop()); videoStream = null; }
+    clearInterval(scanningInterval);
+    const video = document.getElementById('webcam-preview');
+    video.srcObject = null;
+    video.classList.remove('mirror');
+    video.style.display = 'none';
+    document.getElementById('cam-placeholder').style.display = 'flex';
+    document.getElementById('scan-line').classList.add('hidden');
+    document.getElementById('scanning-overlay').classList.add('hidden');
+    document.getElementById('scan-status-dot').querySelector('div').classList.replace('bg-emerald-400', 'bg-slate-600');
+    document.getElementById('scan-status-text').textContent = 'Camera off';
+    document.getElementById('start-cam-btn').classList.remove('hidden');
+    document.getElementById('stop-cam-btn').classList.add('hidden');
+  }
+
+  /**
+   * QR Scanning Logic (Browser-side using jsQR):
+   * ──────────────────────────────────────────────
+   * 1. Draw current video frame onto a hidden <canvas>
+   * 2. Extract ImageData from canvas
+   * 3. Pass to jsQR() — returns null if no QR found, or { data } if found
+   * 4. data is the JSON payload: {session_id, issued_at, room_id}
+   * 5. Send payload + webcam frame + geolocation to backend /api/mark-attendance
+   */
+  async function scanFrame() {
+    if (alreadyScanned) return;
+    const video = document.getElementById('webcam-preview');
+    if (!video.videoWidth) return;
+
+    const canvas = document.getElementById('qr-canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    // Note: draw un-mirrored for QR detection accuracy
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+
+    // jsQR scan
+    const qrResult = jsQR(imageData.data, imageData.width, imageData.height, {
+      inversionAttempts: 'dontInvert'
+    });
+
+    if (qrResult) {
+      alreadyScanned = true;
+      clearInterval(scanningInterval);
+      document.getElementById('scan-status-text').textContent = 'QR Detected! Switching camera...';
+      showToast('QR Code detected — switching to face scanner...', 'info');
+
+      pendingQrData = qrResult.data;
+
+      // Stop back camera and start front camera
+      if (videoStream) { videoStream.getTracks().forEach(t => t.stop()); videoStream = null; }
+      setTimeout(startFrontCamera, 500);
+    }
+  }
+
+  let livenessToken = null;
+
+  async function startFrontCamera() {
+    try {
+      // Stage 2: Front camera for Liveness + Face Verification
+      videoStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 640, height: 480 } });
+      const video = document.getElementById('webcam-preview');
+      video.srcObject = videoStream;
+      video.classList.add('mirror');
+      await video.play();
+
+      // UI: Show face scan prompt
+      document.getElementById('scan-line').classList.add('hidden');
+      document.getElementById('scanning-overlay').classList.remove('hidden');
+      document.getElementById('scanning-overlay').innerHTML = `
+      <div class="liveness-prompt px-4 py-2.5 rounded-2xl text-center"
+        style="background:rgba(99,102,241,0.15);border:1px solid rgba(99,102,241,0.3);min-width:260px">
+        <div class="text-3xl mb-1" style="animation:pulseGlow 1.5s infinite">🧑</div>
+        <p class="text-sm font-semibold text-indigo-300">Look straight at the camera</p>
+        <p class="text-xs text-slate-400 mt-0.5">Verifying your identity...</p>
+        <div class="liveness-progress mt-2">
+          <div id="liveness-progress-bar" class="liveness-progress-bar" style="width:0%"></div>
+        </div>
+      </div>`;
+      document.getElementById('scan-status-text').textContent = 'Face verification (Front Camera)...';
+
+      // Wait a moment for camera to stabilize, then start capturing frames
+      setTimeout(startLivenessCapture, 800);
+    } catch (err) {
+      showToast('Front camera access error.', 'error');
+    }
+  }
+
+  async function startLivenessCapture() {
+    const video = document.getElementById('webcam-preview');
+    if (!video.videoWidth) {
+      setTimeout(startLivenessCapture, 300);
+      return;
+    }
+
+    const frames = [];
+    const totalFrames = 12; // capture 12 frames over ~3 seconds
+    const intervalMs = 250; // one frame every 250ms
+    let frameCount = 0;
+
+    const captureInterval = setInterval(() => {
+      if (!video.videoWidth || frameCount >= totalFrames) {
+        clearInterval(captureInterval);
+        return;
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext('2d').drawImage(video, 0, 0);
+      frames.push(canvas.toDataURL('image/jpeg', 0.6));
+      frameCount++;
+
+      // Update progress bar
+      const pct = Math.round((frameCount / totalFrames) * 100);
+      const bar = document.getElementById('liveness-progress-bar');
+      if (bar) bar.style.width = pct + '%';
+    }, intervalMs);
+
+    // After capture completes, send to backend
+    setTimeout(async () => {
+      clearInterval(captureInterval);
+
+      // Update UI: processing
+      const overlay = document.getElementById('scanning-overlay');
+      if (overlay) {
+        overlay.innerHTML = `
+        <div class="px-4 py-2.5 rounded-2xl text-center"
+          style="background:rgba(245,158,11,0.15);border:1px solid rgba(245,158,11,0.3)">
+          <div class="text-2xl mb-1 animate-spin" style="display:inline-block">⏳</div>
+          <p class="text-sm font-semibold text-amber-300">Analyzing blink pattern...</p>
+        </div>`;
+      }
+      document.getElementById('scan-status-text').textContent = 'Verifying liveness...';
+
+      if (!navigator.onLine) {
+        clearInterval(captureInterval);
+        showToast('Offline — saving scan locally without liveness check', 'warning');
+        saveOfflineScan(pendingQrData, 0, 'pending');
+        showOfflineSave();
+        setTimeout(stopCamera, 1500);
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/verify-liveness', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ frames })
+        });
+        const data = await res.json();
+
+        if (data.liveness_passed) {
+          livenessToken = data.token;
+          showToast(`Liveness confirmed (${data.blink_count} blink${data.blink_count > 1 ? 's' : ''} detected)`, 'success');
+
+          // Update UI: success, capturing face
+          if (overlay) {
+            overlay.innerHTML = `
+            <div class="px-4 py-2.5 rounded-2xl text-center"
+              style="background:rgba(16,185,129,0.15);border:1px solid rgba(16,185,129,0.3)">
+              <div class="text-2xl mb-1">✅</div>
+              <p class="text-sm font-semibold text-emerald-300">Liveness confirmed! Capturing face...</p>
+            </div>`;
+          }
+          document.getElementById('scan-status-text').textContent = 'Capturing face frame...';
+
+          // capture final face frame and submit
+          setTimeout(captureAndSubmitFace, 800);
+        } else {
+          // Liveness FAILED — determine which check(s) failed
+          const blinkOk = data.blink_passed;
+          const faceOk = data.identity_verified;
+          let failTitle = 'Verification Failed';
+          let failIcon = '🚨';
+          if (!faceOk && blinkOk) {
+            failTitle = 'Face Unmatched!';
+            failIcon = '👤';
+          } else if (faceOk && !blinkOk) {
+            failTitle = 'No Blink Detected!';
+            failIcon = '👁️';
+          } else {
+            failTitle = 'Proxy Detected!';
+            failIcon = '🚨';
+          }
+          showToast(failTitle + ' — ' + (data.reason || ''), 'error');
+
+          if (overlay) {
+            const blinkLine = blinkOk
+              ? '<p class="text-xs text-emerald-400 mt-1">✓ Blink detected</p>'
+              : '<p class="text-xs text-rose-400 mt-1">✗ No blink detected</p>';
+            const faceLine = faceOk
+              ? '<p class="text-xs text-emerald-400">✓ Face matched</p>'
+              : '<p class="text-xs text-rose-400">✗ Face does not match registered photo</p>';
+            overlay.innerHTML = `
+            <div class="px-4 py-2.5 rounded-2xl text-center"
+              style="background:rgba(244,63,94,0.15);border:1px solid rgba(244,63,94,0.3);min-width:260px">
+              <div class="text-2xl mb-1">${failIcon}</div>
+              <p class="text-sm font-semibold text-rose-300">${failTitle}</p>
+              ${blinkLine}${faceLine}
+            </div>`;
+          }
+          document.getElementById('scan-status-text').textContent = failTitle;
+
+          // Show result card with failure
+          showVerdict('proxy', data.reason || 'Verification failed');
+
+          // Stop camera after a delay
+          setTimeout(() => {
+            stopCamera();
+            alreadyScanned = false;
+          }, 3000);
+        }
+      } catch (err) {
+        showToast('Liveness verification error — please try again', 'error');
+        stopCamera();
+        alreadyScanned = false;
+      }
+    }, totalFrames * intervalMs + 300);
+  }
+
+  function showVerdict(type, message) {
+    const card = document.getElementById('result-card');
+    card.classList.remove('hidden');
+    document.getElementById('score-text').textContent = '0%';
+    document.getElementById('score-bar').style.width = '0%';
+    document.getElementById('breakdown-list').innerHTML = '';
+    document.getElementById('result-icon').textContent = type === 'proxy' ? '🚨' : '❌';
+    const banner = document.getElementById('verdict-banner');
+    banner.classList.remove('hidden');
+    banner.style.background = 'rgba(244,63,94,0.1)';
+    banner.style.border = '1px solid rgba(244,63,94,0.3)';
+    document.getElementById('verdict-title').style.color = '#fb7185';
+    document.getElementById('verdict-title').textContent = type === 'proxy' ? 'Proxy Detected!' : 'Verification Failed';
+    document.getElementById('verdict-sub').textContent = message;
+    document.getElementById('verdict-sub').style.color = '#fb718599';
+  }
+
+  async function captureAndSubmitFace() {
+    const video = document.getElementById('webcam-preview');
+    if (!video.videoWidth) {
+      setTimeout(captureAndSubmitFace, 500);
+      return;
+    }
+
+    // Capture face frame as base64
+    const faceCanvas = document.createElement('canvas');
+    faceCanvas.width = video.videoWidth;
+    faceCanvas.height = video.videoHeight;
+
+    // Draw the current video frame
+    faceCanvas.getContext('2d').drawImage(video, 0, 0);
+    const frameB64 = faceCanvas.toDataURL('image/jpeg', 0.8);
+
+    // Get geolocation
+    let geo = {};
+    try {
+      const pos = await new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, { timeout: 3000 }));
+      geo = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    } catch (e) { geo = {}; }
+
+    // Turn off camera
+    stopCamera();
+    alreadyScanned = false; // reset for next time
+    await submitAttendance(pendingQrData, frameB64, geo);
+  }
+
+  async function submitAttendance(qrData, frameB64, geo) {
+    // Show loading state
+    document.getElementById('result-card').classList.remove('hidden');
+    document.getElementById('result-icon').textContent = '⏳';
+    document.getElementById('score-text').textContent = 'Processing...';
+
+    // Check online status
+    if (!navigator.onLine) {
+      saveOfflineScan(qrData, 0, 'pending');
+      showOfflineSave();
+      return;
+    }
+
+    try {
+      const res = await fetch('/api/mark-attendance', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ qr_data: qrData, frame: frameB64, geo, liveness_token: livenessToken })
+      });
+      const data = await res.json();
+
+      if (data.score !== undefined) {
+        displayResult(data);
+      } else {
+        showVerdict('error', data.error || 'Verification failed');
+      }
+    } catch (err) {
+      saveOfflineScan(qrData, 0, 'offline');
+      showOfflineSave();
+    }
+  }
+
+  function displayResult(data) {
+    const score = data.score;
+    const verdict = data.verdict;
+
+    // Animate score bar
+    setTimeout(() => {
+      document.getElementById('score-bar').style.width = score + '%';
+      document.getElementById('score-bar').style.background =
+        score >= 85 ? 'linear-gradient(90deg,#6366f1,#10b981)' :
+          score > 61 ? 'linear-gradient(90deg,#6366f1,#f59e0b)' :
+            'linear-gradient(90deg,#6366f1,#f43f5e)';
+    }, 100);
+    document.getElementById('score-text').textContent = score + '%';
+
+    // Icon + breakdown
+    const bd = data.breakdown || {};
+    let breakdownHtml = '';
+    if (bd.qr_validity) {
+      breakdownHtml += makeBreakdownRow('🔐 QR Validity', bd.qr_validity.points, bd.qr_validity.max, `${bd.qr_validity.age_seconds}s old`);
+    }
+    if (bd.geofencing) {
+      breakdownHtml += makeBreakdownRow('📍 Geofencing', bd.geofencing.points, bd.geofencing.max, `${Math.round(bd.geofencing.distance_m)}m from class`);
+    }
+    if (bd.face_detection) {
+      breakdownHtml += makeBreakdownRow('👤 Face ID', bd.face_detection.points, bd.face_detection.max, `${bd.face_detection.faces_found} face(s) detected`);
+    }
+    document.getElementById('breakdown-list').innerHTML = breakdownHtml;
+
+    // Verdict
+    const verdictConfig = {
+      verified: { icon: '✅', title: 'Attendance Marked!', sub: `Status: ${data.status?.toUpperCase()} — Trust: ${score}%`, bg: 'rgba(16,185,129,0.1)', border: 'rgba(16,185,129,0.3)', color: '#34d399' },
+      partial: { icon: '⚠️', title: 'Partially Verified', sub: `Marked as ${data.status} — some checks incomplete`, bg: 'rgba(245,158,11,0.1)', border: 'rgba(245,158,11,0.3)', color: '#fbbf24' },
+      proxy_detected: { icon: '🚨', title: 'Proxy Detected!', sub: 'Multiple faces found — attendance blocked', bg: 'rgba(244,63,94,0.1)', border: 'rgba(244,63,94,0.3)', color: '#fb7185' },
+      rejected: { icon: '❌', title: 'Verification Failed', sub: 'QR expired or checks failed. Try again.', bg: 'rgba(244,63,94,0.1)', border: 'rgba(244,63,94,0.3)', color: '#fb7185' },
+      duplicate: { icon: '♾️', title: 'Already Marked', sub: 'You have already marked attendance today', bg: 'rgba(99,102,241,0.1)', border: 'rgba(99,102,241,0.3)', color: '#818cf8' },
+    };
+    const vc = verdictConfig[verdict] || verdictConfig.rejected;
+    document.getElementById('result-icon').textContent = vc.icon;
+    const banner = document.getElementById('verdict-banner');
+    banner.classList.remove('hidden');
+    banner.style.background = vc.bg;
+    banner.style.border = `1px solid ${vc.border}`;
+    document.getElementById('verdict-title').style.color = vc.color;
+    document.getElementById('verdict-title').textContent = vc.title;
+    document.getElementById('verdict-sub').textContent = vc.sub;
+    document.getElementById('verdict-sub').style.color = vc.color + 'aa';
+
+    showToast(vc.title, verdict === 'verified' ? 'success' : 'error');
+  }
+
+  function makeBreakdownRow(label, pts, max, detail) {
+    const pct = (pts / max) * 100;
+    const color = pct >= 75 ? '#10b981' : pct >= 40 ? '#f59e0b' : '#f43f5e';
+    return `
+    <div class="flex items-center gap-3 py-2 border-b border-slate-800/50">
+      <span class="text-xs text-slate-400 w-32 shrink-0">${label}</span>
+      <div class="flex-1 trust-bar-bg h-1.5">
+        <div class="trust-bar h-full rounded-full" style="width:${pct}%;background:${color}"></div>
+      </div>
+      <span class="text-xs font-semibold ml-2" style="color:${color}">${pts}/${max}</span>
+      <span class="text-xs text-slate-600 w-28 text-right">${detail}</span>
+    </div>
+  `;
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // OFFLINE MODE: localStorage queue
+  // ─────────────────────────────────────────────────────────────────────────────
+  function saveOfflineScan(qrData, score, status) {
+    const queue = JSON.parse(localStorage.getItem('offline_scans') || '[]');
+    queue.push({ qr_data: qrData, trust_score: score, status, timestamp: new Date().toISOString() });
+    localStorage.setItem('offline_scans', JSON.stringify(queue));
+    updateOfflineBadge();
+  }
+
+  function updateOfflineBadge() {
+    const queue = JSON.parse(localStorage.getItem('offline_scans') || '[]');
+    const count = queue.length;
+    document.getElementById('offline-count').textContent = count;
+    document.getElementById('sync-banner').classList.toggle('hidden', count === 0);
+  }
+
+  function showOfflineSave() {
+    document.getElementById('result-card').classList.remove('hidden');
+    document.getElementById('result-icon').textContent = '💾';
+    document.getElementById('score-text').textContent = 'Saved Offline';
+    const banner = document.getElementById('verdict-banner');
+    banner.classList.remove('hidden');
+    banner.style.background = 'rgba(245,158,11,0.1)';
+    banner.style.border = '1px solid rgba(245,158,11,0.3)';
+    document.getElementById('verdict-title').textContent = 'Saved for Sync';
+    document.getElementById('verdict-title').style.color = '#fbbf24';
+    document.getElementById('verdict-sub').textContent = 'Will sync automatically when connection restores';
+    showToast('Scan saved offline — will sync later', 'warning');
+  }
+
+  async function syncOfflineScans() {
+    const queue = JSON.parse(localStorage.getItem('offline_scans') || '[]');
+    if (!queue.length) { showToast('No offline scans to sync', 'info'); return; }
+
+    try {
+      const res = await fetch('/api/sync-offline', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ records: queue })
+      });
+      const data = await res.json();
+      if (data.success) {
+        localStorage.removeItem('offline_scans');
+        updateOfflineBadge();
+        showToast(`Synced ${data.synced} records`, 'success');
+      }
+    } catch (err) {
+      showToast('Sync failed — still offline', 'error');
+    }
+  }
+
+  // Init offline badge on load
+  updateOfflineBadge();
+  {% endif %}
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // Global offline sync accessible from sidebar
+  // ─────────────────────────────────────────────────────────────────────────────
+  {% if current_user.is_staff() %}
+  async function syncOfflineScans() { showToast('No offline data on staff device', 'info'); }
+  {% endif %}
+</script>
+{% endblock %}

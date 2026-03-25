@@ -1,0 +1,1134 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>
+Command Center
+ — Smart Attendance</title>
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Syne (display) + DM Sans (body) -->
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+
+  <!-- Chart.js for Analytics -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+  <!-- jsQR for browser-side QR scanning -->
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['Syne', 'sans-serif'],
+            body: ['DM Sans', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50:  '#eef2ff',
+              100: '#e0e7ff',
+              400: '#818cf8',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+              900: '#1e1b4b',
+            },
+            slate: {
+              850: '#0f1629',
+              950: '#080d1a',
+            }
+          },
+          backdropBlur: { xs: '2px' },
+          animation: {
+            'pulse-slow': 'pulse 3s ease-in-out infinite',
+            'scan': 'scan 2s linear infinite',
+            'glow': 'glow 2s ease-in-out infinite alternate',
+            'slide-up': 'slideUp 0.4s ease-out',
+            'fade-in': 'fadeIn 0.3s ease-out',
+          },
+          keyframes: {
+            scan: {
+              '0%': { transform: 'translateY(0%)' },
+              '100%': { transform: 'translateY(100%)' }
+            },
+            glow: {
+              '0%': { boxShadow: '0 0 20px rgba(99,102,241,0.3)' },
+              '100%': { boxShadow: '0 0 40px rgba(99,102,241,0.7)' }
+            },
+            slideUp: {
+              '0%': { transform: 'translateY(20px)', opacity: '0' },
+              '100%': { transform: 'translateY(0)', opacity: '1' }
+            },
+            fadeIn: {
+              '0%': { opacity: '0' },
+              '100%': { opacity: '1' }
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    * { font-family: 'DM Sans', sans-serif; }
+    h1, h2, h3, .font-display { font-family: 'Syne', sans-serif; }
+
+    body {
+      background: #080d1a;
+      min-height: 100vh;
+    }
+
+    /* Animated mesh background */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 80% 50% at 20% 20%, rgba(99,102,241,0.12) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 40% at 80% 80%, rgba(16,185,129,0.08) 0%, transparent 60%),
+        radial-gradient(ellipse 50% 60% at 50% 50%, rgba(139,92,246,0.06) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Glassmorphism card */
+    .glass {
+      background: rgba(15, 23, 42, 0.6);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(99,102,241,0.15);
+      box-shadow: 0 8px 32px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.05);
+    }
+
+    .glass-hover:hover {
+      border-color: rgba(99,102,241,0.35);
+      box-shadow: 0 12px 40px rgba(99,102,241,0.15), inset 0 1px 0 rgba(255,255,255,0.08);
+      transform: translateY(-2px);
+      transition: all 0.25s ease;
+    }
+
+    /* Glow effects */
+    .glow-indigo { box-shadow: 0 0 30px rgba(99,102,241,0.25); }
+    .glow-emerald { box-shadow: 0 0 30px rgba(16,185,129,0.25); }
+    .glow-rose { box-shadow: 0 0 30px rgba(244,63,94,0.25); }
+
+    /* Scan line animation */
+    .scan-line {
+      position: absolute;
+      left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, #6366f1, #10b981, transparent);
+      animation: scan 2s linear infinite;
+      box-shadow: 0 0 10px rgba(99,102,241,0.8);
+    }
+
+    /* Status badges */
+    .badge-present { background: rgba(16,185,129,0.15); color: #34d399; border: 1px solid rgba(16,185,129,0.3); }
+    .badge-late    { background: rgba(245,158,11,0.15); color: #fbbf24; border: 1px solid rgba(245,158,11,0.3); }
+    .badge-absent  { background: rgba(244,63,94,0.15);  color: #fb7185; border: 1px solid rgba(244,63,94,0.3); }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(15,23,42,0.5); }
+    ::-webkit-scrollbar-thumb { background: rgba(99,102,241,0.4); border-radius: 3px; }
+
+    /* Progress bar animation */
+    .trust-bar { transition: width 1s cubic-bezier(0.4,0,0.2,1); }
+
+    /* Noise texture overlay on cards */
+    .noise::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
+      pointer-events: none;
+      border-radius: inherit;
+    }
+
+    /* Toast notification */
+    .toast {
+      position: fixed;
+      bottom: 2rem;
+      right: 2rem;
+      z-index: 9999;
+      animation: slideUp 0.3s ease-out;
+    }
+
+    /* Corner accent */
+    .corner-accent::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0;
+      width: 60px; height: 60px;
+      background: linear-gradient(135deg, rgba(99,102,241,0.3), transparent);
+      border-radius: 1rem 0 4rem 0;
+    }
+  </style>
+
+  
+<style>
+  /* ── Sidebar ─────────────────────────────────────── */
+  .sidebar {
+    background: rgba(8, 13, 26, 0.9);
+    border-right: 1px solid rgba(99, 102, 241, 0.1);
+    backdrop-filter: blur(20px);
+  }
+
+  .nav-link {
+    transition: all 0.2s ease;
+    border: 1px solid transparent;
+  }
+
+  .nav-link:hover,
+  .nav-link.active {
+    background: rgba(99, 102, 241, 0.1);
+    border-color: rgba(99, 102, 241, 0.2);
+    color: #a5b4fc;
+  }
+
+  .nav-link.active {
+    color: #818cf8;
+  }
+
+  /* ── Stats Cards ─────────────────────────────────── */
+  .stat-card {
+    position: relative;
+    overflow: hidden;
+    transition: all 0.3s ease;
+  }
+
+  .stat-card:hover {
+    transform: translateY(-4px);
+  }
+
+  .stat-card .bg-icon {
+    position: absolute;
+    right: -10px;
+    bottom: -10px;
+    opacity: 0.05;
+    font-size: 7rem;
+  }
+
+  /* ── QR Card ─────────────────────────────────────── */
+  #qr-display {
+    background: white;
+    border-radius: 16px;
+    padding: 12px;
+    display: inline-block;
+  }
+
+  #qr-display img {
+    width: 200px;
+    height: 200px;
+    display: block;
+  }
+
+  /* ── Timer Ring ──────────────────────────────────── */
+  .timer-ring {
+    transform: rotate(-90deg);
+  }
+
+  .timer-ring circle {
+    stroke-dasharray: 188.5;
+    transition: stroke-dashoffset 1s linear;
+  }
+
+  /* ── Table ───────────────────────────────────────── */
+  .feed-table tbody tr {
+    transition: background 0.2s;
+    border-bottom: 1px solid rgba(99, 102, 241, 0.06);
+  }
+
+  .feed-table tbody tr:hover {
+    background: rgba(99, 102, 241, 0.05);
+  }
+
+  /* ── Modal ───────────────────────────────────────── */
+  .modal-backdrop {
+    background: rgba(0, 0, 0, 0.7);
+    backdrop-filter: blur(8px);
+  }
+
+  .modal-card {
+    animation: slideUp 0.3s ease-out;
+  }
+
+  /* ── Webcam ──────────────────────────────────────── */
+  #webcam-preview {
+   
+    /* Mirror */
+    border-radius: 16px;
+    width: 100%;
+    max-width: 380px;
+  }
+
+  .webcam-wrapper {
+    position: relative;
+    display: inline-block;
+    border-radius: 16px;
+    overflow: hidden;
+  }
+
+  .webcam-wrapper::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border: 2px solid rgba(99, 102, 241, 0.4);
+    border-radius: 16px;
+    z-index: 2;
+    pointer-events: none;
+  }
+
+  /* Corner brackets */
+  .corner {
+    position: absolute;
+    width: 20px;
+    height: 20px;
+    z-index: 3;
+    pointer-events: none;
+  }
+
+  .corner-tl {
+    top: 8px;
+    left: 8px;
+    border-top: 2px solid #6366f1;
+    border-left: 2px solid #6366f1;
+    border-radius: 4px 0 0 0;
+  }
+
+  .corner-tr {
+    top: 8px;
+    right: 8px;
+    border-top: 2px solid #6366f1;
+    border-right: 2px solid #6366f1;
+    border-radius: 0 4px 0 0;
+  }
+
+  .corner-bl {
+    bottom: 8px;
+    left: 8px;
+    border-bottom: 2px solid #6366f1;
+    border-left: 2px solid #6366f1;
+    border-radius: 0 0 0 4px;
+  }
+
+  .corner-br {
+    bottom: 8px;
+    right: 8px;
+    border-bottom: 2px solid #6366f1;
+    border-right: 2px solid #6366f1;
+    border-radius: 0 0 4px 0;
+  }
+/* ── Trust Score Bar ── */
+  .trust-bar-bg {
+    background: rgba(15, 23, 42, 0.8);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+
+  /* ── Webcam Logic (Works Everywhere) ── */
+  #webcam-preview {
+    border-radius: 16px;
+    width: 100%;
+    max-width: 380px;
+  }
+
+  #webcam-preview.mirror {
+    transform: scaleX(-1);
+  }
+
+  /* ── Responsive Layout Fix (Mobile Only) ── */
+  @media (max-width: 1024px) {
+    .flex.h-screen {
+      flex-direction: column !important;
+      height: auto;
+      overflow-y: visible;
+    }
+
+    .sidebar {
+      width: 100% !important;
+      height: auto !important;
+      border-right: none;
+      border-bottom: 1px solid rgba(99, 102, 241, 0.1);
+      position: relative;
+    }
+
+    main {
+      padding: 10px !important;
+    }
+
+    .webcam-wrapper {
+      width: 100% !important;
+      max-width: 320px !important;
+      height: 240px !important;
+    }
+  }
+
+  /* ── Centering for the Scanner ── */
+  .student-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+  }
+</style>
+
+</head>
+<body class="relative z-10 text-slate-100">
+
+  
+
+<!-- ── Layout ──────────────────────────────────────────────────────────────── -->
+<div class="flex h-screen overflow-hidden">
+
+  <!-- Sidebar -->
+  <aside class="sidebar w-64 shrink-0 flex flex-col h-full overflow-y-auto">
+    <!-- Brand -->
+    <div class="p-6 border-b border-indigo-500/10">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl glass glow-indigo flex items-center justify-center">
+          <svg viewBox="0 0 24 24" fill="none" class="w-5 h-5 text-indigo-400" stroke="currentColor" stroke-width="1.5">
+            <path d="M12 2L20.196 7V17L12 22L3.804 17V7L12 2Z" />
+            <circle cx="12" cy="12" r="2" fill="currentColor" />
+          </svg>
+        </div>
+        <div>
+          <p class="font-display font-bold text-white text-sm">AttendHub</p>
+          <p class="text-xs text-slate-500">
+            Command Center
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Connection status -->
+    <div class="px-4 py-3 border-b border-indigo-500/10">
+      <div class="flex items-center gap-2 text-xs">
+        <div id="connection-dot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse-slow"></div>
+        <span class="text-slate-500" id="connection-text">Live Connection</span>
+        <div id="offline-badge"
+          class="hidden ml-auto px-2 py-0.5 rounded text-xs bg-amber-500/15 text-amber-400 border border-amber-500/25">
+          Offline
+        </div>
+      </div>
+    </div>
+
+    <!-- Nav -->
+    <nav class="flex-1 p-4 space-y-1">
+      
+      <a href="#" class="nav-link active flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-slate-300">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+          <rect x="3" y="3" width="7" height="7" />
+          <rect x="14" y="3" width="7" height="7" />
+          <rect x="14" y="14" width="7" height="7" />
+          <rect x="3" y="14" width="7" height="7" />
+        </svg>
+        Dashboard
+      </a>
+      <a href="#live-feed" class="nav-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-slate-400">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+        </svg>
+        Live Feed
+      </a>
+      <a href="#qr-section" class="nav-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-slate-400">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+          <rect x="3" y="3" width="5" height="5" />
+          <rect x="16" y="3" width="5" height="5" />
+          <rect x="3" y="16" width="5" height="5" />
+          <path d="M21 16h-3v3M16 16v5M16 21h5M11 3v5M11 11v5M3 11h5M11 8h3v3" />
+        </svg>
+        QR Generator
+      </a>
+      <button onclick="openOverrideModal()"
+        class="nav-link w-full text-left flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-slate-400">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+        </svg>
+        Force Entry
+      </button>
+      <a href="#analytics" class="nav-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-slate-400">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+          <line x1="18" y1="20" x2="18" y2="10" />
+          <line x1="12" y1="20" x2="12" y2="4" />
+          <line x1="6" y1="20" x2="6" y2="14" />
+        </svg>
+        Analytics
+      </a>
+      
+    </nav>
+
+    <!-- User info -->
+    <div class="p-4 border-t border-indigo-500/10">
+      <div class="flex items-center gap-3 mb-3">
+        <div
+          class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white text-xs font-bold font-display">
+          D
+        </div>
+        <div class="flex-1 min-w-0">
+          <p class="text-sm font-semibold text-white truncate">Dr. Sarah Chen</p>
+          <p class="text-xs text-slate-500 capitalize">staff</p>
+        </div>
+      </div>
+      <a href="/logout"
+        class="flex items-center gap-2 text-xs text-slate-500 hover:text-rose-400 transition-colors px-2 py-1.5 rounded-lg hover:bg-rose-500/10">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+          <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" />
+        </svg>
+        Sign Out
+      </a>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="flex-1 overflow-y-auto">
+
+    <!-- Offline sync banner -->
+    <div id="sync-banner" class="hidden mx-6 mt-4 p-3 rounded-xl flex items-center gap-3 text-sm"
+      style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.25)">
+      <svg class="w-4 h-4 text-amber-400 shrink-0 animate-spin" fill="none" viewBox="0 0 24 24">
+        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+      </svg>
+      <span class="text-amber-300"><span id="offline-count">0</span> offline scans pending sync</span>
+      <button onclick="syncOfflineScans()"
+        class="ml-auto px-3 py-1 rounded-lg bg-amber-500/20 text-amber-300 text-xs font-semibold hover:bg-amber-500/30 transition-colors">
+        Sync Now
+      </button>
+    </div>
+
+    <!-- ════════════════════════════════════════════════════ -->
+    <!-- STAFF PORTAL                                         -->
+    <!-- ════════════════════════════════════════════════════ -->
+    
+
+    <div class="p-6 space-y-6">
+
+      <!-- Header -->
+      <div class="flex items-center justify-between">
+        <div>
+          <h1 class="font-display text-2xl font-bold text-white">Command Center</h1>
+          <p class="text-slate-500 text-sm mt-0.5">
+            <span id="live-time"></span> &nbsp;·&nbsp;
+            <span class="text-indigo-400 font-medium" id="total-present">2</span> students checked in
+            today
+          </p>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></div>
+          <span class="text-xs text-slate-500">Live</span>
+        </div>
+      </div>
+
+      <!-- ── Stats Cards ──────────────────────────────────── -->
+      <div class="grid grid-cols-3 gap-5">
+
+        <!-- Total Students -->
+        <div class="stat-card glass rounded-2xl p-5 noise corner-accent">
+          <div class="flex items-start justify-between mb-4">
+            <div class="w-10 h-10 rounded-xl flex items-center justify-center" style="background:rgba(99,102,241,0.15)">
+              <svg class="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                stroke-width="2">
+                <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
+                <circle cx="9" cy="7" r="4" />
+                <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
+              </svg>
+            </div>
+            <span class="text-xs text-slate-500 font-medium">Total</span>
+          </div>
+          <p class="font-display text-3xl font-bold text-white" id="stat-total">8</p>
+          <p class="text-sm text-slate-500 mt-1">Enrolled Students</p>
+          <div class="mt-3 h-1 rounded-full bg-slate-800">
+            <div class="h-full rounded-full bg-indigo-500" style="width:100%"></div>
+          </div>
+        </div>
+
+        <!-- Present Today -->
+        <div class="stat-card glass rounded-2xl p-5 noise">
+          <div class="flex items-start justify-between mb-4">
+            <div class="w-10 h-10 rounded-xl flex items-center justify-center" style="background:rgba(16,185,129,0.15)">
+              <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                stroke-width="2">
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+            </div>
+            <span class="text-xs text-emerald-400 font-medium">↑ Today</span>
+          </div>
+          <p class="font-display text-3xl font-bold text-emerald-400" id="stat-present">2</p>
+          <p class="text-sm text-slate-500 mt-1">Present Today</p>
+          <div class="mt-3 h-1 rounded-full bg-slate-800">
+            <div class="h-full rounded-full bg-emerald-500 trust-bar"
+              style="width: 25%"></div>
+          </div>
+        </div>
+
+        <!-- Late Arrivals -->
+        <div class="stat-card glass rounded-2xl p-5 noise">
+          <div class="flex items-start justify-between mb-4">
+            <div class="w-10 h-10 rounded-xl flex items-center justify-center" style="background:rgba(245,158,11,0.15)">
+              <svg class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                stroke-width="2">
+                <circle cx="12" cy="12" r="10" />
+                <polyline points="12 6 12 12 16 14" />
+              </svg>
+            </div>
+            <span class="text-xs text-amber-400 font-medium">Late</span>
+          </div>
+          <p class="font-display text-3xl font-bold text-amber-400">2</p>
+          <p class="text-sm text-slate-500 mt-1">Late Arrivals</p>
+          <div class="mt-3 h-1 rounded-full bg-slate-800">
+            <div class="h-full rounded-full bg-amber-500 trust-bar"
+              style="width: 25%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── QR + Live Feed Row ──────────────────────────── -->
+      <div class="grid grid-cols-5 gap-5" id="qr-section">
+
+        <!-- QR Generator (2 cols) -->
+        <div class="col-span-2 glass rounded-2xl p-6 noise">
+          <div class="flex items-center justify-between mb-5">
+            <div>
+              <h2 class="font-display font-bold text-white">Session Controller</h2>
+              <p class="text-xs text-slate-500 mt-0.5">Generate expiring QR codes</p>
+            </div>
+            <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background:rgba(99,102,241,0.15)">
+              <svg class="w-4 h-4 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                stroke-width="2">
+                <rect x="3" y="3" width="5" height="5" />
+                <rect x="16" y="3" width="5" height="5" />
+                <rect x="3" y="16" width="5" height="5" />
+              </svg>
+            </div>
+          </div>
+
+          <!-- Room selector -->
+          <div class="mb-4">
+            <label class="text-xs text-slate-500 uppercase tracking-widest font-semibold block mb-2">Classroom</label>
+            <select id="room-select" class="w-full text-sm py-2.5 px-3 rounded-xl text-slate-300"
+              style="background:rgba(15,23,42,0.8);border:1px solid rgba(99,102,241,0.2)">
+              <option>ROOM-101</option>
+              <option>ROOM-102</option>
+              <option>ROOM-201</option>
+              <option>LAB-A</option>
+              <option>LAB-B</option>
+              <option>HALL-1</option>
+            </select>
+          </div>
+
+          <!-- QR Display -->
+          <div class="flex flex-col items-center">
+            <div id="qr-placeholder" class="w-52 h-52 rounded-2xl flex items-center justify-center text-slate-600"
+              style="background:rgba(15,23,42,0.8);border:2px dashed rgba(99,102,241,0.2)">
+              <div class="text-center">
+                <svg class="w-10 h-10 mx-auto mb-2 opacity-30" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                  stroke-width="1">
+                  <rect x="3" y="3" width="5" height="5" />
+                  <rect x="16" y="3" width="5" height="5" />
+                  <rect x="3" y="16" width="5" height="5" />
+                </svg>
+                <p class="text-xs">Click Generate</p>
+              </div>
+            </div>
+            <div id="qr-display" class="hidden">
+              <img id="qr-img" src="" alt="QR Code" />
+            </div>
+
+            <!-- Timer ring -->
+            <div id="timer-section" class="hidden mt-4 flex items-center gap-3">
+              <div class="relative w-14 h-14">
+                <svg class="timer-ring w-14 h-14" viewBox="0 0 60 60">
+                  <circle cx="30" cy="30" r="27" fill="none" stroke="rgba(99,102,241,0.15)" stroke-width="4" />
+                  <circle id="timer-circle" cx="30" cy="30" r="27" fill="none" stroke="#6366f1" stroke-width="4"
+                    stroke-linecap="round" />
+                </svg>
+                <div class="absolute inset-0 flex items-center justify-center">
+                  <span id="timer-text" class="font-display text-sm font-bold text-indigo-400">60</span>
+                </div>
+              </div>
+              <div>
+                <p class="text-sm text-white font-semibold">QR Active</p>
+                <p class="text-xs text-slate-500" id="session-room">Room —</p>
+              </div>
+              <div class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse ml-1"></div>
+            </div>
+          </div>
+
+          <!-- Generate button -->
+          <button onclick="generateQR()" id="gen-btn"
+            class="mt-5 w-full py-3 rounded-xl font-display font-semibold text-sm text-white
+                   bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500
+                   hover:scale-[1.02] transition-all flex items-center justify-center gap-2 shadow-lg shadow-indigo-500/20">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            Generate New QR
+          </button>
+        </div>
+
+        <!-- Live Feed (3 cols) -->
+        <div class="col-span-3 glass rounded-2xl p-6 noise" id="live-feed">
+          <div class="flex items-center justify-between mb-5">
+            <div>
+              <h2 class="font-display font-bold text-white">Live Attendance Feed</h2>
+              <p class="text-xs text-slate-500 mt-0.5">Auto-refreshes every 5 seconds</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <div class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></div>
+              <span class="text-xs text-emerald-400">Live</span>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="feed-table w-full text-sm">
+              <thead>
+                <tr class="text-xs text-slate-500 uppercase tracking-widest">
+                  <th class="text-left py-2 pr-4">Student</th>
+                  <th class="text-left py-2 pr-4">Status</th>
+                  <th class="text-left py-2 pr-4">Trust</th>
+                  <th class="text-left py-2 pr-4">Method</th>
+                  <th class="text-left py-2">Time</th>
+                </tr>
+              </thead>
+              <tbody id="feed-tbody">
+                <!-- Populated by JS -->
+                <tr>
+                  <td colspan="5" class="py-8 text-center text-slate-600 text-xs">Loading feed...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Analytics Row ──────────────────────────────── -->
+      <div id="analytics" class="glass rounded-2xl p-6 noise">
+        <div class="flex items-center justify-between mb-5">
+          <div>
+            <h2 class="font-display font-bold text-white">Weekly Attendance Trends</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Last 7 days overview</p>
+          </div>
+          <div class="flex gap-3 text-xs text-slate-500">
+            <div class="flex items-center gap-1.5">
+              <div class="w-2.5 h-2.5 rounded-full bg-indigo-500"></div>Present
+            </div>
+            <div class="flex items-center gap-1.5">
+              <div class="w-2.5 h-2.5 rounded-full bg-emerald-500"></div>Target
+            </div>
+          </div>
+        </div>
+        <div style="height: 220px; position: relative;">
+          <canvas id="weekly-chart"></canvas>
+        </div>
+      </div>
+
+    </div><!-- /staff content -->
+
+    <!-- ════════════════════════════════════════════════════ -->
+    <!-- STUDENT PORTAL                                       -->
+    <!-- ════════════════════════════════════════════════════ -->
+    
+
+  </main>
+</div>
+
+<!-- ────────────────────────────────────────────────────────────────────────── -->
+<!-- MANUAL OVERRIDE MODAL (Staff only)                                        -->
+<!-- ────────────────────────────────────────────────────────────────────────── -->
+
+<div id="override-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+  <div class="modal-backdrop absolute inset-0" onclick="closeOverrideModal()"></div>
+  <div class="modal-card glass rounded-2xl p-6 w-full max-w-md relative z-10 noise">
+    <!-- Top gradient line -->
+    <div
+      class="absolute top-0 left-0 right-0 h-px rounded-t-2xl bg-gradient-to-r from-transparent via-rose-500/50 to-transparent">
+    </div>
+
+    <div class="flex items-center justify-between mb-5">
+      <div>
+        <h2 class="font-display font-bold text-white flex items-center gap-2">
+          <svg class="w-5 h-5 text-rose-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          </svg>
+          Force Entry Override
+        </h2>
+        <p class="text-xs text-slate-500 mt-0.5">Manually mark a student's attendance</p>
+      </div>
+      <button onclick="closeOverrideModal()"
+        class="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-white hover:bg-slate-700 transition-all">
+        ✕
+      </button>
+    </div>
+
+    <!-- Student selector -->
+    <div class="mb-4">
+      <label class="text-xs text-slate-500 uppercase tracking-widest font-semibold block mb-2">Select Student</label>
+      <select id="override-student" class="w-full text-sm py-2.5 px-3 rounded-xl text-slate-300"
+        style="background:rgba(15,23,42,0.8);border:1px solid rgba(99,102,241,0.2)">
+        
+        <option value="2">Alex Johnson (@user)</option>
+        
+        <option value="3">Alice Martinez (@alice)</option>
+        
+        <option value="4">Bob Williams (@bob)</option>
+        
+        <option value="5">Carol Davis (@carol)</option>
+        
+        <option value="6">Daniel Kim (@dan)</option>
+        
+        <option value="7">Eve Thompson (@eve)</option>
+        
+        <option value="8">Frank Patel (@frank)</option>
+        
+        <option value="9">Grace Liu (@grace)</option>
+        
+      </select>
+    </div>
+
+    <!-- Status -->
+    <div class="mb-4">
+      <label class="text-xs text-slate-500 uppercase tracking-widest font-semibold block mb-2">Mark As</label>
+      <div class="flex gap-2">
+        <button onclick="selectStatus('present')" id="status-present"
+          class="status-btn flex-1 py-2.5 rounded-xl text-sm font-semibold transition-all"
+          style="background:rgba(16,185,129,0.15);color:#34d399;border:1px solid rgba(16,185,129,0.3)">
+          ✓ Present
+        </button>
+        <button onclick="selectStatus('late')" id="status-late"
+          class="status-btn flex-1 py-2.5 rounded-xl text-sm font-semibold transition-all text-slate-400"
+          style="background:rgba(15,23,42,0.8);border:1px solid rgba(99,102,241,0.2)">
+          ⏰ Late
+        </button>
+        <button onclick="selectStatus('absent')" id="status-absent"
+          class="status-btn flex-1 py-2.5 rounded-xl text-sm font-semibold transition-all text-slate-400"
+          style="background:rgba(15,23,42,0.8);border:1px solid rgba(99,102,241,0.2)">
+          ✕ Absent
+        </button>
+      </div>
+      <input type="hidden" id="override-status" value="present" />
+    </div>
+
+    <!-- Reason -->
+    <div class="mb-5">
+      <label class="text-xs text-slate-500 uppercase tracking-widest font-semibold block mb-2">Reason / Notes</label>
+      <textarea id="override-reason" rows="3" placeholder="e.g. Network issue prevented QR scan..."
+        class="w-full text-sm py-2.5 px-3 rounded-xl text-slate-300 resize-none"
+        style="background:rgba(15,23,42,0.8);border:1px solid rgba(99,102,241,0.2);outline:none"></textarea>
+    </div>
+
+    <!-- Submit -->
+    <div class="flex gap-3">
+      <button onclick="closeOverrideModal()"
+        class="flex-1 py-2.5 rounded-xl text-sm text-slate-400 glass hover:text-white transition-all">
+        Cancel
+      </button>
+      <button onclick="submitOverride()" class="flex-1 py-2.5 rounded-xl text-sm font-semibold text-white transition-all hover:scale-[1.02]
+               bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500
+               shadow-lg shadow-rose-500/20">
+        Confirm Override
+      </button>
+    </div>
+  </div>
+</div>
+
+
+
+
+  <!-- Toast Container -->
+  <div id="toast-container"></div>
+
+  <!-- Global JS Utilities -->
+  <script>
+    // ── Toast Notification System ──────────────────────────────────────────
+    function showToast(message, type = 'info') {
+      const colors = {
+        success: 'border-emerald-500 bg-emerald-500/10 text-emerald-300',
+        error:   'border-rose-500 bg-rose-500/10 text-rose-300',
+        warning: 'border-amber-500 bg-amber-500/10 text-amber-300',
+        info:    'border-indigo-500 bg-indigo-500/10 text-indigo-300',
+      };
+      const icons = { success: '✓', error: '✕', warning: '⚠', info: 'ℹ' };
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = `toast glass border ${colors[type]} px-5 py-3 rounded-xl flex items-center gap-3 text-sm font-medium`;
+      toast.innerHTML = `<span class="text-lg">${icons[type]}</span><span>${message}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => { toast.style.opacity = '0'; toast.style.transition = 'opacity 0.3s'; setTimeout(() => toast.remove(), 300); }, 3500);
+    }
+
+    // ── Online/Offline Detection ───────────────────────────────────────────
+    const offlineBanner = document.getElementById('offline-banner');
+    window.addEventListener('offline', () => {
+      document.getElementById('connection-dot')?.classList.replace('bg-emerald-400', 'bg-rose-400');
+      showToast('Connection lost — scans saved offline', 'warning');
+    });
+    window.addEventListener('online', () => {
+      document.getElementById('connection-dot')?.classList.replace('bg-rose-400', 'bg-emerald-400');
+      showToast('Back online!', 'success');
+    });
+  </script>
+
+  
+<script>
+  // ── Live Clock ────────────────────────────────────────────────────────────────
+  function updateClock() {
+    const el = document.getElementById('live-time');
+    if (el) el.textContent = new Date().toLocaleTimeString('en-US', { hour12: true });
+  }
+  setInterval(updateClock, 1000);
+  updateClock();
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // STAFF: Chart.js Weekly Trends
+  // ─────────────────────────────────────────────────────────────────────────────
+  
+  const weeklyData = [{"day": "Thu", "count": 3}, {"day": "Fri", "count": 6}, {"day": "Sat", "count": 3}, {"day": "Sun", "count": 6}, {"day": "Mon", "count": 6}, {"day": "Tue", "count": 4}, {"day": "Wed", "count": 2}];
+
+  const ctx = document.getElementById('weekly-chart').getContext('2d');
+  new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: weeklyData.map(d => d.day),
+      datasets: [
+        {
+          label: 'Present',
+          data: weeklyData.map(d => d.count),
+          borderColor: '#6366f1',
+          backgroundColor: 'rgba(99,102,241,0.08)',
+          fill: true,
+          tension: 0.45,
+          pointBackgroundColor: '#6366f1',
+          pointBorderColor: '#1e1b4b',
+          pointBorderWidth: 2,
+          pointRadius: 5,
+          pointHoverRadius: 7,
+        },
+        {
+          label: 'Target',
+          data: weeklyData.map(() => 8),
+          borderColor: '#10b981',
+          borderDash: [5, 5],
+          backgroundColor: 'transparent',
+          pointRadius: 0,
+          tension: 0,
+        }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: 'rgba(15,23,42,0.95)',
+          borderColor: 'rgba(99,102,241,0.3)',
+          borderWidth: 1,
+          titleColor: '#94a3b8',
+          bodyColor: '#e2e8f0',
+          padding: 12,
+          cornerRadius: 12,
+        }
+      },
+      scales: {
+        x: { grid: { color: 'rgba(99,102,241,0.06)' }, ticks: { color: '#475569', font: { family: 'DM Sans', size: 12 } } },
+        y: { grid: { color: 'rgba(99,102,241,0.06)' }, ticks: { color: '#475569', font: { family: 'DM Sans', size: 12 } }, beginAtZero: true }
+      }
+    }
+  });
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // STAFF: QR Generation + Timer
+  // ─────────────────────────────────────────────────────────────────────────────
+  let timerInterval = null;
+  let currentSessionId = null;
+
+  async function generateQR() {
+    const room = document.getElementById('room-select').value;
+    const btn = document.getElementById('gen-btn');
+    btn.innerHTML = '<svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg> Generating...';
+    btn.disabled = true;
+
+    try {
+      const res = await fetch('/api/generate-qr', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ room_id: room })
+      });
+      const data = await res.json();
+
+      if (data.success) {
+        // Show QR image
+        document.getElementById('qr-placeholder').classList.add('hidden');
+        document.getElementById('qr-display').classList.remove('hidden');
+
+        const img = document.getElementById('qr-img');
+        // Handle both base64 and URL formats
+        if (data.qr_image.startsWith('data:') || data.qr_image.startsWith('https:')) {
+          img.src = data.qr_image;
+        }
+
+        // Start countdown timer
+        document.getElementById('timer-section').classList.remove('hidden');
+        document.getElementById('session-room').textContent = room;
+        currentSessionId = data.session_id;
+
+        if (timerInterval) clearInterval(timerInterval);
+        let timeLeft = 60;
+        const circumference = 2 * Math.PI * 27; // 188.5
+
+        function updateTimer() {
+          timeLeft--;
+          document.getElementById('timer-text').textContent = timeLeft;
+          const offset = circumference * (1 - timeLeft / 60);
+          document.getElementById('timer-circle').style.strokeDashoffset = offset;
+
+          if (timeLeft <= 0) {
+            clearInterval(timerInterval);
+            document.getElementById('timer-text').textContent = '✕';
+            document.getElementById('timer-circle').style.stroke = '#f43f5e';
+            showToast('QR Code expired — generate a new one', 'warning');
+          } else if (timeLeft <= 10) {
+            document.getElementById('timer-circle').style.stroke = '#f59e0b';
+          }
+        }
+        document.getElementById('timer-circle').style.strokeDashoffset = 0;
+        timerInterval = setInterval(updateTimer, 1000);
+
+        showToast('QR Code generated — 60 seconds active', 'success');
+      }
+    } catch (err) {
+      showToast('Failed to generate QR', 'error');
+    }
+
+    btn.innerHTML = '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg> Generate New QR';
+    btn.disabled = false;
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // STAFF: Live Feed (polls every 5 seconds)
+  // ─────────────────────────────────────────────────────────────────────────────
+  const initialFeed = [{"id": 41, "name": "Bob Williams", "username": "bob", "status": "late", "trust_score": 94, "method": "qr_scan", "time": "04:28:20"}, {"id": 40, "name": "Alex Johnson", "username": "user", "status": "late", "trust_score": 60, "method": "qr_scan", "time": "04:06:20"}, {"id": 2, "name": "Bob Williams", "username": "bob", "status": "late", "trust_score": 96, "method": "manual", "time": "11:52:00"}, {"id": 3, "name": "Carol Davis", "username": "carol", "status": "absent", "trust_score": 70, "method": "manual", "time": "10:30:00"}, {"id": 5, "name": "Frank Patel", "username": "frank", "status": "absent", "trust_score": 68, "method": "manual", "time": "10:15:00"}, {"id": 1, "name": "Alex Johnson", "username": "user", "status": "present", "trust_score": 87, "method": "qr_scan", "time": "09:35:00"}, {"id": 4, "name": "Eve Thompson", "username": "eve", "status": "present", "trust_score": 70, "method": "manual", "time": "09:17:00"}, {"id": 6, "name": "Grace Liu", "username": "grace", "status": "present", "trust_score": 69, "method": "manual", "time": "09:12:00"}, {"id": 7, "name": "Alice Martinez", "username": "alice", "status": "late", "trust_score": 82, "method": "qr_scan", "time": "10:20:00"}, {"id": 12, "name": "Grace Liu", "username": "grace", "status": "late", "trust_score": 88, "method": "manual", "time": "10:11:00"}, {"id": 9, "name": "Carol Davis", "username": "carol", "status": "present", "trust_score": 86, "method": "manual", "time": "09:54:00"}, {"id": 8, "name": "Bob Williams", "username": "bob", "status": "present", "trust_score": 81, "method": "qr_scan", "time": "09:27:00"}, {"id": 11, "name": "Eve Thompson", "username": "eve", "status": "present", "trust_score": 95, "method": "qr_scan", "time": "09:12:00"}, {"id": 10, "name": "Daniel Kim", "username": "dan", "status": "present", "trust_score": 92, "method": "manual", "time": "09:01:00"}, {"id": 17, "name": "Eve Thompson", "username": "eve", "status": "late", "trust_score": 64, "method": "manual", "time": "10:39:00"}, {"id": 15, "name": "Carol Davis", "username": "carol", "status": "absent", "trust_score": 96, "method": "qr_scan", "time": "10:19:00"}, {"id": 13, "name": "Alex Johnson", "username": "user", "status": "present", "trust_score": 81, "method": "qr_scan", "time": "09:50:00"}, {"id": 14, "name": "Bob Williams", "username": "bob", "status": "present", "trust_score": 90, "method": "manual", "time": "09:33:00"}, {"id": 18, "name": "Frank Patel", "username": "frank", "status": "present", "trust_score": 88, "method": "qr_scan", "time": "09:26:00"}, {"id": 16, "name": "Daniel Kim", "username": "dan", "status": "present", "trust_score": 69, "method": "manual", "time": "09:24:00"}];
+  renderFeed(initialFeed);
+
+  function renderFeed(feed) {
+    const tbody = document.getElementById('feed-tbody');
+    if (!feed.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="py-8 text-center text-slate-600 text-xs">No attendance records yet</td></tr>';
+      return;
+    }
+    tbody.innerHTML = feed.map(r => `
+    <tr>
+      <td class="py-2.5 pr-4">
+        <div class="flex items-center gap-2">
+          <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white text-xs font-bold">
+            ${r.name[0].toUpperCase()}
+          </div>
+          <div>
+            <p class="text-sm text-white font-medium">${r.name}</p>
+            <p class="text-xs text-slate-500">@${r.username}</p>
+          </div>
+        </div>
+      </td>
+      <td class="py-2.5 pr-4">
+        <span class="badge-${r.status} px-2.5 py-1 rounded-lg text-xs font-semibold capitalize">${r.status}</span>
+      </td>
+      <td class="py-2.5 pr-4">
+        <div class="flex items-center gap-2">
+          <div class="w-16 h-1.5 rounded-full bg-slate-800">
+            <div class="h-full rounded-full trust-bar" style="width:${r.trust_score}%;background:${r.trust_score >= 75 ? '#10b981' : r.trust_score >= 50 ? '#f59e0b' : '#f43f5e'}"></div>
+          </div>
+          <span class="text-xs text-slate-400">${r.trust_score}%</span>
+        </div>
+      </td>
+      <td class="py-2.5 pr-4">
+        <span class="text-xs text-slate-500 capitalize">${r.method.replace('_', ' ')}</span>
+      </td>
+      <td class="py-2.5 text-xs text-slate-500">${r.time}</td>
+    </tr>
+  `).join('');
+  }
+
+  async function pollFeed() {
+    try {
+      const res = await fetch('/api/live-feed');
+      if (res.ok) {
+        const data = await res.json();
+        renderFeed(data.feed);
+        document.getElementById('total-present').textContent = data.stats.present;
+      }
+    } catch (e) { }
+  }
+  setInterval(pollFeed, 5000);
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // STAFF: Manual Override Modal
+  // ─────────────────────────────────────────────────────────────────────────────
+  function openOverrideModal() {
+    document.getElementById('override-modal').classList.remove('hidden');
+  }
+  function closeOverrideModal() {
+    document.getElementById('override-modal').classList.add('hidden');
+  }
+  function selectStatus(s) {
+    document.getElementById('override-status').value = s;
+    ['present', 'late', 'absent'].forEach(st => {
+      const btn = document.getElementById(`status-${st}`);
+      if (st === s) {
+        const colors = { present: 'rgba(16,185,129,0.2)', late: 'rgba(245,158,11,0.2)', absent: 'rgba(244,63,94,0.2)' };
+        const textColors = { present: '#34d399', late: '#fbbf24', absent: '#fb7185' };
+        const borderColors = { present: 'rgba(16,185,129,0.4)', late: 'rgba(245,158,11,0.4)', absent: 'rgba(244,63,94,0.4)' };
+        btn.style.background = colors[st];
+        btn.style.color = textColors[st];
+        btn.style.border = `1px solid ${borderColors[st]}`;
+      } else {
+        btn.style.background = 'rgba(15,23,42,0.8)';
+        btn.style.color = '#94a3b8';
+        btn.style.border = '1px solid rgba(99,102,241,0.2)';
+      }
+    });
+  }
+
+  async function submitOverride() {
+    const studentId = document.getElementById('override-student').value;
+    const status = document.getElementById('override-status').value;
+    const reason = document.getElementById('override-reason').value.trim();
+
+    if (!reason) { showToast('Please provide a reason', 'warning'); return; }
+
+    const res = await fetch('/api/override', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ student_id: parseInt(studentId), status, reason })
+    });
+    const data = await res.json();
+
+    if (data.success) {
+      showToast(`${data.student} marked as ${data.status}`, 'success');
+      closeOverrideModal();
+      pollFeed();
+    } else {
+      showToast(data.error || 'Override failed', 'error');
+    }
+  }
+  
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // STUDENT: Webcam + jsQR Scanner
+  // ─────────────────────────────────────────────────────────────────────────────
+  
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // Global offline sync accessible from sidebar
+  // ─────────────────────────────────────────────────────────────────────────────
+  
+  async function syncOfflineScans() { showToast('No offline data on staff device', 'info'); }
+  
+</script>
+
+</body>
+</html>

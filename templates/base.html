@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>{% block title %}AttendHub{% endblock %} — Smart Attendance</title>
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Syne (display) + DM Sans (body) -->
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+
+  <!-- Chart.js for Analytics -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+  <!-- jsQR for browser-side QR scanning -->
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['Syne', 'sans-serif'],
+            body: ['DM Sans', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50:  '#eef2ff',
+              100: '#e0e7ff',
+              400: '#818cf8',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+              900: '#1e1b4b',
+            },
+            slate: {
+              850: '#0f1629',
+              950: '#080d1a',
+            }
+          },
+          backdropBlur: { xs: '2px' },
+          animation: {
+            'pulse-slow': 'pulse 3s ease-in-out infinite',
+            'scan': 'scan 2s linear infinite',
+            'glow': 'glow 2s ease-in-out infinite alternate',
+            'slide-up': 'slideUp 0.4s ease-out',
+            'fade-in': 'fadeIn 0.3s ease-out',
+          },
+          keyframes: {
+            scan: {
+              '0%': { transform: 'translateY(0%)' },
+              '100%': { transform: 'translateY(100%)' }
+            },
+            glow: {
+              '0%': { boxShadow: '0 0 20px rgba(99,102,241,0.3)' },
+              '100%': { boxShadow: '0 0 40px rgba(99,102,241,0.7)' }
+            },
+            slideUp: {
+              '0%': { transform: 'translateY(20px)', opacity: '0' },
+              '100%': { transform: 'translateY(0)', opacity: '1' }
+            },
+            fadeIn: {
+              '0%': { opacity: '0' },
+              '100%': { opacity: '1' }
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    * { font-family: 'DM Sans', sans-serif; }
+    h1, h2, h3, .font-display { font-family: 'Syne', sans-serif; }
+
+    body {
+      background: #080d1a;
+      min-height: 100vh;
+    }
+
+    /* Animated mesh background */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 80% 50% at 20% 20%, rgba(99,102,241,0.12) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 40% at 80% 80%, rgba(16,185,129,0.08) 0%, transparent 60%),
+        radial-gradient(ellipse 50% 60% at 50% 50%, rgba(139,92,246,0.06) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Glassmorphism card */
+    .glass {
+      background: rgba(15, 23, 42, 0.6);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(99,102,241,0.15);
+      box-shadow: 0 8px 32px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.05);
+    }
+
+    .glass-hover:hover {
+      border-color: rgba(99,102,241,0.35);
+      box-shadow: 0 12px 40px rgba(99,102,241,0.15), inset 0 1px 0 rgba(255,255,255,0.08);
+      transform: translateY(-2px);
+      transition: all 0.25s ease;
+    }
+
+    /* Glow effects */
+    .glow-indigo { box-shadow: 0 0 30px rgba(99,102,241,0.25); }
+    .glow-emerald { box-shadow: 0 0 30px rgba(16,185,129,0.25); }
+    .glow-rose { box-shadow: 0 0 30px rgba(244,63,94,0.25); }
+
+    /* Scan line animation */
+    .scan-line {
+      position: absolute;
+      left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, #6366f1, #10b981, transparent);
+      animation: scan 2s linear infinite;
+      box-shadow: 0 0 10px rgba(99,102,241,0.8);
+    }
+
+    /* Status badges */
+    .badge-present { background: rgba(16,185,129,0.15); color: #34d399; border: 1px solid rgba(16,185,129,0.3); }
+    .badge-late    { background: rgba(245,158,11,0.15); color: #fbbf24; border: 1px solid rgba(245,158,11,0.3); }
+    .badge-absent  { background: rgba(244,63,94,0.15);  color: #fb7185; border: 1px solid rgba(244,63,94,0.3); }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(15,23,42,0.5); }
+    ::-webkit-scrollbar-thumb { background: rgba(99,102,241,0.4); border-radius: 3px; }
+
+    /* Progress bar animation */
+    .trust-bar { transition: width 1s cubic-bezier(0.4,0,0.2,1); }
+
+    /* Noise texture overlay on cards */
+    .noise::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
+      pointer-events: none;
+      border-radius: inherit;
+    }
+
+    /* Toast notification */
+    .toast {
+      position: fixed;
+      bottom: 2rem;
+      right: 2rem;
+      z-index: 9999;
+      animation: slideUp 0.3s ease-out;
+    }
+
+    /* Corner accent */
+    .corner-accent::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0;
+      width: 60px; height: 60px;
+      background: linear-gradient(135deg, rgba(99,102,241,0.3), transparent);
+      border-radius: 1rem 0 4rem 0;
+    }
+  </style>
+
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="relative z-10 text-slate-100">
+
+  {% block content %}{% endblock %}
+
+  <!-- Toast Container -->
+  <div id="toast-container"></div>
+
+  <!-- Global JS Utilities -->
+  <script>
+    // ── Toast Notification System ──────────────────────────────────────────
+    function showToast(message, type = 'info') {
+      const colors = {
+        success: 'border-emerald-500 bg-emerald-500/10 text-emerald-300',
+        error:   'border-rose-500 bg-rose-500/10 text-rose-300',
+        warning: 'border-amber-500 bg-amber-500/10 text-amber-300',
+        info:    'border-indigo-500 bg-indigo-500/10 text-indigo-300',
+      };
+      const icons = { success: '✓', error: '✕', warning: '⚠', info: 'ℹ' };
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = `toast glass border ${colors[type]} px-5 py-3 rounded-xl flex items-center gap-3 text-sm font-medium`;
+      toast.innerHTML = `<span class="text-lg">${icons[type]}</span><span>${message}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => { toast.style.opacity = '0'; toast.style.transition = 'opacity 0.3s'; setTimeout(() => toast.remove(), 300); }, 3500);
+    }
+
+    // ── Online/Offline Detection ───────────────────────────────────────────
+    const offlineBanner = document.getElementById('offline-banner');
+    window.addEventListener('offline', () => {
+      document.getElementById('connection-dot')?.classList.replace('bg-emerald-400', 'bg-rose-400');
+      showToast('Connection lost — scans saved offline', 'warning');
+    });
+    window.addEventListener('online', () => {
+      document.getElementById('connection-dot')?.classList.replace('bg-rose-400', 'bg-emerald-400');
+      showToast('Back online!', 'success');
+    });
+  </script>
+
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>
